@@ -38,7 +38,7 @@ App tìm link `.vtt`, `.srt`, `.ass` trong mã trang embed (ví dụ `const subt
 - `EmbedList-setup.exe`: bản cài đặt
 - `EmbedList-portable.zip`: giải nén là chạy
 
-Đẩy tag dạng `v0.1.0` thì hai file này được đăng lên trang Releases.
+Muốn đăng lên trang Releases thì chạy workflow **Phát hành**. Nó lấy bản build thành công gần nhất của Windows và iOS, không build lại.
 
 ## Bản iOS (iPhone, iPad từ iOS 15)
 

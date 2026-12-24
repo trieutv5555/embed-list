@@ -1,0 +1,41 @@
+# Gắn bản build đã có vào release, không build lại. Chạy bằng tay trong tab Actions.
+name: Phát hành
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Lấy bản build mới nhất
+        run: |
+          last() { gh run list -w "$1" -b main -s success -L 1 --json databaseId,headSha -q '.[0] | "\(.databaseId) \(.headSha)"'; }
+          read -r WIN SHA <<< "$(last 'Build Windows')"
+          read -r IOS IOS_SHA <<< "$(last 'Build iOS')"
+          version() { gh api "repos/$GH_REPO/contents/src-tauri/tauri.conf.json?ref=$1" -H 'Accept: application/vnd.github.raw' | jq -r .version; }
+          V=$(version "$SHA"); VI=$(version "$IOS_SHA")
+          echo "Windows $V ($SHA), iOS $VI ($IOS_SHA)"
+          [ "$V" = "$VI" ] || { echo "::error::Hai bản khác phiên bản: Windows $V, iOS $VI. Chờ build xong rồi chạy lại."; exit 1; }
+          gh run download "$WIN" -n EmbedList -D files
+          gh run download "$IOS" -n EmbedList-iOS -D files
+          find files -type f -exec ls -la {} +
+          echo "V=$V" >> "$GITHUB_ENV"; echo "SHA=$SHA" >> "$GITHUB_ENV"
+
+      - name: Tạo release
+        run: |
+          printf '%s\n' \
+            '**Windows**' \
+            '- `EmbedList-setup.exe`: bộ cài' \
+            '- `EmbedList-portable.zip`: giải nén là chạy' \
+            '' 'Cả hai đã kèm mpv.' '' \
+            '**iPhone, iPad (iOS 15 trở lên)**' \
+            '- `EmbedList.ipa`: chưa ký, cài bằng Sideloadly hoặc AltStore' > notes.md
+          gh release create "v$V" $(find files -type f) --target "$SHA" --title "Embed List $V" --notes-file notes.md
