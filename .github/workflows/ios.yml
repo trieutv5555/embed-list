@@ -12,7 +12,9 @@ permissions:
 
 jobs:
   ios:
-    runs-on: macos-latest
+    # Nhóm máy ARM (macos-latest) hay hết chỗ và bị huỷ sau 15 phút chờ.
+    runs-on: macos-15-intel
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -21,9 +23,11 @@ jobs:
 
       - name: Tạo dự án Xcode
         run: |
-          brew install xcodegen
+          curl -sLo /tmp/xg.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q /tmp/xg.zip -d /tmp/xg
+          XG=$(find /tmp/xg -path '*bin/xcodegen')
           sh ios/prepare.sh
-          cd ios && xcodegen generate
+          cd ios && "$XG" generate
 
       - name: Build
         run: |
