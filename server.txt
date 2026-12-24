@@ -1,0 +1,236 @@
+/api/phim-moi?page=1 | ref: - | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/poster.jpg | ref: - | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/api/phim/phim-1 | ref: - | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/embed/1 | ref: - | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/embed/1 | ref: - | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/player | ref: http://localhost:8790/ | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/subtitle.vtt | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/master.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1_0.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/favicon.ico | ref: http://localhost:8790/embed/1 | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_1.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_2.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/master.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_0.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_1.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1_0.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1_1.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_2.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_3.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_4.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/subtitle.vtt | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_5.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_6.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_7.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_8.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_9.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_10.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_11.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_12.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_13.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_14.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_15.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_16.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_17.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_18.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_19.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_20.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_21.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_22.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_23.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_24.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_25.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_26.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_27.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_28.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_29.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/embed/2 | ref: - | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/embed/2 | ref: - | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/player | ref: http://localhost:8790/ | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/subtitle.vtt | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/master.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1_0.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_1.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/favicon.ico | ref: http://localhost:8790/embed/2 | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_2.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/master.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_0.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_1.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1_0.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1_1.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/subtitle.vtt | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_2.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_3.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_4.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_5.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_6.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_7.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_8.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_9.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_10.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_11.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_12.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_13.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_14.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_15.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_16.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_17.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_18.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_19.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_20.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_21.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_22.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_23.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_24.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_25.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_26.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_27.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_28.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_29.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/embed/2 | ref: - | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/player | ref: http://localhost:8790/ | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/subtitle.vtt | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/master.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1_0.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_1.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/favicon.ico | ref: http://localhost:8790/embed/2 | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_2.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_3.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_4.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/api/phim/phim-1 | ref: - | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_5.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_6.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 64698)
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 65226)
+Traceback (most recent call last):
+Traceback (most recent call last):
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 766, in __init__
+    self.handle()
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\http\server.py", line 438, in handle
+    self.handle_one_request()
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 766, in __init__
+    self.handle()
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\http\server.py", line 404, in handle_one_request
+    self.raw_requestline = self.rfile.readline(65537)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\http\server.py", line 438, in handle
+    self.handle_one_request()
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socket.py", line 720, in readinto
+    return self._sock.recv_into(b)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\http\server.py", line 404, in handle_one_request
+    self.raw_requestline = self.rfile.readline(65537)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socket.py", line 720, in readinto
+    return self._sock.recv_into(b)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+----------------------------------------
+ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host
+----------------------------------------
+/api/phim/phim-1 | ref: - | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/embed/2 | ref: - | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/embed/2 | ref: - | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/player | ref: http://localhost:8790/ | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/subtitle.vtt | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/master.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1_0.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_1.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/favicon.ico | ref: http://localhost:8790/embed/2 | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_2.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/master.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1.m3u8 | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_0.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_1.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1_0.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v1_1.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_2.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_3.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/subtitle.vtt | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_4.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_5.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_6.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_7.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_8.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_9.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_10.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_11.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_12.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_13.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_14.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_15.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_16.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_17.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_18.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_19.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_20.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_21.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_22.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_23.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_24.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_25.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_26.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_27.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_28.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+/hls/v0_29.ts | ref: http://127.0.0.1:8790/player | ua: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/15
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 65355)
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 65357)
+Traceback (most recent call last):
+Traceback (most recent call last):
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 766, in __init__
+    self.handle()
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\http\server.py", line 438, in handle
+    self.handle_one_request()
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\http\server.py", line 404, in handle_one_request
+    self.raw_requestline = self.rfile.readline(65537)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socket.py", line 720, in readinto
+    return self._sock.recv_into(b)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host
+----------------------------------------
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socketserver.py", line 766, in __init__
+    self.handle()
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\http\server.py", line 438, in handle
+    self.handle_one_request()
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\http\server.py", line 404, in handle_one_request
+    self.raw_requestline = self.rfile.readline(65537)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\socket.py", line 720, in readinto
+    return self._sock.recv_into(b)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host
+----------------------------------------
