@@ -701,6 +701,10 @@ async function playMpv(stream) {
   for (const k of ["vid", "aid", "sid"]) $(k).hidden = true;
   $("swap").hidden = isDirect(p.item.url);
   bar(false);
+  // Phải tự báo vị trí: chuyển từ dò luồng sang phát không phải lúc nào cũng làm khung đổi cỡ.
+  place();
+  // Trình phát không trả lời thì đổi cách khác, không để màn hình đen mãi.
+  p.timer = setTimeout(() => { if (play === p && p.stage === "mpv" && !p.loaded) recover(p); }, 30000);
   try {
     await invoke("mpv_play", { id: p.id, stream, start: p.resume, volume: settings.volume });
   } catch (e) {
@@ -785,7 +789,7 @@ async function explain(p) {
 listen("mpv", ({ payload: e }) => {
   const p = play;
   if (!p || p.stage !== "mpv" || e.id !== p.id) return;
-  if (e.event === "file-loaded") { p.loaded = true; message(""); sendSubs(p);
+  if (e.event === "file-loaded") { clearTimeout(p.timer); p.loaded = true; message(""); sendSubs(p);
     if (p.resume > 30 && !p.retriedAt) {
       notice("Xem tiếp từ " + fmt(p.resume)); $("toWeb").hidden = true; $("restart").hidden = false;
       setTimeout(() => { if (play === p && !$("restart").hidden) notice(""); }, 8000);
