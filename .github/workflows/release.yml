@@ -37,5 +37,7 @@ jobs:
             '- `EmbedList-portable.zip`: giải nén là chạy' \
             '' 'Cả hai đã kèm mpv.' '' \
             '**iPhone, iPad (iOS 15 trở lên)**' \
-            '- `EmbedList.ipa`: chưa ký, cài bằng Sideloadly hoặc AltStore' > notes.md
-          gh release create "v$V" $(find files -type f) --target "$SHA" --title "Embed List $V" --notes-file notes.md
+            '- `EmbedList.ipa`: chưa ký, cài bằng Sideloadly hoặc AltStore' \
+            '' "Build từ commit ${SHA:0:7}." > notes.md
+          # Token của Actions không được gắn tag vào commit cũ có workflow khác, nên dùng commit hiện tại.
+          gh release create "v$V" $(find files -type f) --target "$GITHUB_SHA" --title "Embed List $V" --notes-file notes.md
