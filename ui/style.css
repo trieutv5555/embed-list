@@ -68,7 +68,7 @@ textarea{width:100%;resize:vertical;font:13px/1.5 Consolas,monospace;user-select
 .actions span{flex:1;color:var(--dim)}
 #toast{position:fixed;left:10px;bottom:10px;width:300px;padding:10px 12px;border-radius:8px;background:#30373d;border:1px solid var(--line);opacity:0;pointer-events:none;transition:opacity .15s}
 #toast.show{opacity:1}
-@media (max-width:980px){#side{width:260px}#mute{display:none}.tools button{font-size:13px}}
+@media (max-width:980px){#side{width:260px}.tools button{font-size:13px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 #bar select:disabled{opacity:.75;cursor:default}
 #searchBox{position:relative}
@@ -94,5 +94,7 @@ textarea{width:100%;resize:vertical;font:13px/1.5 Consolas,monospace;user-select
 .row.done b{color:var(--dim)}
 .nav{padding:6px 8px;display:grid;place-content:center}
 .nav svg{width:16px;height:16px;fill:currentColor}
-#bar.lite #seekLine,#bar.lite .line>:not(.nav,#stop,#title){display:none}
+#bar.lite #seekLine,#bar.lite .line>:not(#prev,#next1,#stop,#title){display:none}
 body.fs #bar.lite{display:none}
+#mute .off,#mute.muted .on{display:none}
+#mute.muted .off{display:inline}

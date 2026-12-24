@@ -43,6 +43,16 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
+/// Trả bàn phím về giao diện: trang embed bị đóng thì không ô nào còn nhận phím.
+fn focus_ui(app: &AppHandle) {
+    // Không giành bàn phím khi người dùng đang ở app khác.
+    if app.get_window("main").and_then(|w| w.is_focused().ok()) == Some(true) {
+        if let Some(w) = app.get_webview("main") {
+            let _ = w.set_focus();
+        }
+    }
+}
+
 fn notify(app: &AppHandle, event: &str, payload: Value) {
     let _ = app.emit_to(EventTarget::webview("main"), event, payload);
 }
@@ -256,6 +266,7 @@ async fn embed_open(
     let label = format!("embed-{}", st.embed_id.fetch_add(1, Ordering::Relaxed));
     let mut builder = WebviewBuilder::new(label, WebviewUrl::External(first))
         .data_directory(app.path().app_local_data_dir().map_err(err)?.join("embed-profile"))
+        .focused(!hidden)
         .initialization_script_for_all_frames(include_str!("autoplay.js"))
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .on_download(|_, _| false)
@@ -319,6 +330,9 @@ async fn embed_open(
     let _ = (referer, block_ads, collector(&app, id));
 
     *slot = Some(wv);
+    if hidden {
+        focus_ui(&app);
+    }
     Ok(())
 }
 
@@ -342,13 +356,14 @@ async fn embed_place(st: State<'_, App>, bounds: Option<Bounds>, muted: bool) ->
 }
 
 #[tauri::command]
-async fn embed_close(st: State<'_, App>, id: u64) -> Res<()> {
+async fn embed_close(app: AppHandle, st: State<'_, App>, id: u64) -> Res<()> {
     let mut slot = st.embed.lock().await;
     if stale(&st.embed_seq, id) {
         return Ok(());
     }
     if let Some(wv) = slot.take() {
         wv.close().map_err(err)?;
+        focus_ui(&app);
     }
     Ok(())
 }

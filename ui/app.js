@@ -801,7 +801,7 @@ listen("mpv", ({ payload: e }) => {
     case "duration": p.duration = v || 0; clock(); break;
     case "pause": p.paused = !!v; $("pause").textContent = v ? "Phát" : "Tạm dừng"; if (v) wake(); break;
     case "volume": if (v != null && !dragging) $("volume").value = v; break;
-    case "mute": $("mute").textContent = v ? "Bật tiếng" : "Tắt tiếng"; break;
+    case "mute": $("mute").classList.toggle("muted", !!v); $("mute").title = (v ? "Bật" : "Tắt") + " tiếng (M)"; break;
     case "seekable": p.seekable = !!v; clock(); break;
     case "track-list": tracks(v || []); break;
   }
