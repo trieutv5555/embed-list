@@ -1,0 +1,53 @@
+name: Build iOS
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", "ui/**", "src-tauri/src/autoplay.js", "tests/ios.test.js", ".github/workflows/ios.yml"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kiểm tra
+        run: node tests/ios.test.js
+
+      - name: Tạo dự án Xcode
+        run: |
+          brew install xcodegen
+          sh ios/prepare.sh
+          cd ios && xcodegen generate
+
+      - name: Build
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/EmbedList.xcodeproj -scheme EmbedList -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Đóng gói IPA (chưa ký)
+        run: |
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/EmbedList.app out/Payload/
+          cd out && zip -qry EmbedList.ipa Payload && rm -rf Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EmbedList-iOS
+          path: out/EmbedList.ipa
+          if-no-files-found: error
+
+      - name: Phát hành
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes || true
+          gh release upload "$GITHUB_REF_NAME" out/EmbedList.ipa --clobber

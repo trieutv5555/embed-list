@@ -1,0 +1,489 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+#[cfg(windows)]
+mod capture;
+mod mpv;
+mod playlist;
+mod poster;
+mod sniff;
+mod surface;
+
+use mpv::Mpv;
+use playlist::Entry;
+use serde_json::{json, Value};
+use sniff::{Collector, Stream};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+use surface::Bounds;
+use tauri::webview::{NewWindowResponse, PageLoadEvent, PermissionResponse, WebviewBuilder};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, PhysicalPosition, PhysicalSize, State, Url, Webview, WebviewUrl};
+use tauri_plugin_dialog::DialogExt;
+
+type Res<T> = Result<T, String>;
+
+#[derive(Default)]
+struct App {
+    /// Khoá giữ suốt lúc mở/đóng để các lần bấm nhanh không chồng nhau.
+    embed: tokio::sync::Mutex<Option<Webview>>,
+    mpv: tokio::sync::Mutex<Option<Mpv>>,
+    mpv_gen: Arc<AtomicU64>,
+    embed_id: AtomicU64,
+    /// Số thứ tự mới nhất từ giao diện; lệnh đến muộn của mục cũ bị bỏ qua.
+    embed_seq: AtomicU64,
+    mpv_seq: AtomicU64,
+}
+
+fn stale(seq: &AtomicU64, id: u64) -> bool {
+    seq.fetch_max(id, Ordering::SeqCst) > id
+}
+
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+fn notify(app: &AppHandle, event: &str, payload: Value) {
+    let _ = app.emit_to(EventTarget::webview("main"), event, payload);
+}
+
+// ---------- Danh sách ----------
+
+fn library_path(app: &AppHandle) -> Res<PathBuf> {
+    let d = app.path().app_data_dir().map_err(err)?;
+    std::fs::create_dir_all(&d).map_err(err)?;
+    Ok(d.join("library.json"))
+}
+
+#[tauri::command]
+fn load_library(app: AppHandle) -> Res<Option<Value>> {
+    let p = library_path(&app)?;
+    let read = |p: &Path| std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    Ok(read(&p).or_else(|| read(&p.with_extension("bak"))))
+}
+
+#[tauri::command]
+fn save_library(app: AppHandle, data: Value) -> Res<()> {
+    let p = library_path(&app)?;
+    let tmp = p.with_extension("tmp");
+    std::fs::write(&tmp, serde_json::to_vec(&data).map_err(err)?).map_err(err)?;
+    if p.exists() {
+        let _ = std::fs::copy(&p, p.with_extension("bak"));
+    }
+    std::fs::rename(&tmp, &p).map_err(err)
+}
+
+#[tauri::command]
+fn parse_links(text: String) -> Vec<Entry> {
+    playlist::parse(&text)
+}
+
+fn read_list(p: &Path) -> Res<Vec<Entry>> {
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !matches!(ext.as_str(), "m3u" | "m3u8" | "txt") {
+        return Err("Chỉ nhập được file .m3u, .m3u8 hoặc .txt".into());
+    }
+    if std::fs::metadata(p).map_err(err)?.len() > 50 << 20 {
+        return Err("File lớn hơn 50 MB".into());
+    }
+    let b = std::fs::read(p).map_err(err)?;
+    Ok(playlist::parse(&String::from_utf8_lossy(&b)))
+}
+
+#[tauri::command]
+async fn import_file(app: AppHandle) -> Res<Option<Vec<Entry>>> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().add_filter("Danh sách", &["m3u", "m3u8", "txt"]).pick_file(move |f| {
+        let _ = tx.send(f);
+    });
+    match rx.await.map_err(err)? {
+        Some(f) => read_list(&f.into_path().map_err(err)?).map(Some),
+        None => Ok(None),
+    }
+}
+
+#[tauri::command]
+async fn import_dropped(paths: Vec<PathBuf>) -> Res<Vec<Entry>> {
+    let mut all = Vec::new();
+    for p in paths {
+        all.extend(read_list(&p)?);
+    }
+    Ok(all)
+}
+
+#[tauri::command]
+async fn export_file(app: AppHandle, items: Vec<Entry>) -> Res<bool> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().add_filter("M3U", &["m3u"]).set_file_name("embed-list.m3u").save_file(move |f| {
+        let _ = tx.send(f);
+    });
+    match rx.await.map_err(err)? {
+        Some(f) => {
+            std::fs::write(f.into_path().map_err(err)?, playlist::to_m3u(&items)).map_err(err)?;
+            Ok(true)
+        }
+        None => Ok(false),
+    }
+}
+
+// ---------- API phim ----------
+
+async fn request(url: Url, user_agent: &str, referer: &str, accept: &str) -> Res<reqwest::Response> {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    let client = CLIENT.get_or_init(|| {
+        reqwest::Client::builder().timeout(Duration::from_secs(20)).build().unwrap_or_default()
+    });
+    let mut req = client.get(url).header("User-Agent", user_agent).header("Accept", accept);
+    if !referer.is_empty() {
+        req = req.header("Referer", referer);
+    }
+    req.send().await.map_err(|e| {
+        if e.is_builder() { "Referer hoặc User-Agent có ký tự không hợp lệ".into() } else if e.is_timeout() { "Máy chủ không trả lời sau 20 giây".into() } else { format!("Không kết nối được ({e})") }
+    })
+}
+
+/// Mã trả lời của máy chủ, để giải thích vì sao mpv không mở được link.
+#[tauri::command]
+async fn probe(url: String, referer: String, user_agent: String) -> Res<u16> {
+    Ok(request(http_url(&url)?, &user_agent, &referer, "*/*").await?.status().as_u16())
+}
+
+async fn download(url: Url, user_agent: &str, referer: &str, accept: &str, max: usize) -> Res<Vec<u8>> {
+    let mut res = request(url, user_agent, referer, accept).await?;
+    if !res.status().is_success() {
+        return Err(format!("Máy chủ trả về lỗi {}", res.status().as_u16()));
+    }
+    let mut body = Vec::new();
+    while let Some(c) = res.chunk().await.map_err(err)? {
+        if body.len() + c.len() > max {
+            return Err("Nội dung trả về quá lớn".into());
+        }
+        body.extend_from_slice(&c);
+    }
+    Ok(body)
+}
+
+#[tauri::command]
+async fn fetch_json(url: String, referer: String, user_agent: String) -> Res<Value> {
+    let b = download(http_url(&url)?, &user_agent, &referer, "application/json", 20 << 20).await?;
+    serde_json::from_slice(&b).map_err(|_| "Link này không trả về JSON".into())
+}
+
+/// Đọc mã trang embed để lấy link phụ đề, không cần mở trang trong WebView.
+#[tauri::command]
+async fn find_subs(url: String, referer: String, user_agent: String) -> Res<Vec<String>> {
+    let u = http_url(&url)?;
+    let b = download(u.clone(), &user_agent, &referer, "text/html", 5 << 20).await?;
+    Ok(sniff::subtitles_in(&String::from_utf8_lossy(&b), &u))
+}
+
+/// Poster đã thu nhỏ (RGBA). Ảnh nhỏ được lưu trên đĩa để lần sau khỏi tải lại.
+#[tauri::command]
+async fn poster(app: AppHandle, url: String, w: u32, h: u32, referer: String, user_agent: String) -> Res<tauri::ipc::Response> {
+    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+    let (w, h) = (w.clamp(1, 400), h.clamp(1, 600));
+    let link = http_url(&url)?;
+    let mut key = std::hash::DefaultHasher::new();
+    std::hash::Hash::hash(&(&url, w, h), &mut key);
+    let dir = app.path().app_cache_dir().map_err(err)?.join("posters");
+    let file = dir.join(format!("{:016x}", std::hash::Hasher::finish(&key)));
+    let size = (w * h * 4) as usize;
+    if let Some(b) = std::fs::read(&file).ok().filter(|b| b.len() == size) {
+        return Ok(tauri::ipc::Response::new(b));
+    }
+    let _slot = SLOTS.acquire().await.map_err(err)?;
+    let raw = download(link, &user_agent, &referer, "image/webp,image/png,image/jpeg", 15 << 20).await?;
+    let small = tauri::async_runtime::spawn_blocking(move || poster::shrink(&raw, w, h)).await.map_err(err)??;
+    let _ = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&file, &small));
+    Ok(tauri::ipc::Response::new(small))
+}
+
+// ---------- Trang embed ----------
+
+fn http_url(s: &str) -> Res<Url> {
+    let u = Url::parse(s).map_err(|_| "Link không hợp lệ".to_string())?;
+    if matches!(u.scheme(), "http" | "https") && u.host_str().is_some() {
+        Ok(u)
+    } else {
+        Err("Chỉ mở được link http hoặc https".into())
+    }
+}
+
+/// Bộ gom luồng cho một lần mở trang. `id` để giao diện bỏ qua kết quả của lần mở cũ.
+fn collector(app: &AppHandle, id: u64) -> Arc<dyn Fn(Stream, &str, Option<i32>) + Send + Sync> {
+    let (app, col) = (app.clone(), Arc::new(Mutex::new(Collector::default())));
+    Arc::new(move |s, ct, status| {
+        if sniff::is_subtitle(&s.url) {
+            notify(&app, "sub-found", json!({ "id": id, "url": s.url }));
+            return;
+        }
+        let Some(wait) = col.lock().unwrap().add(s, ct, status) else { return };
+        let (app, col) = (app.clone(), col.clone());
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(wait)).await;
+            let found = col.lock().unwrap().take(wait > 1000);
+            if let Some(stream) = found {
+                notify(&app, "stream-found", json!({ "id": id, "stream": stream }));
+            }
+        });
+    })
+}
+
+/// Mở trang. `hidden`: đặt ngoài vùng nhìn thấy và tắt tiếng để dò luồng.
+#[tauri::command]
+async fn embed_open(
+    app: AppHandle, st: State<'_, App>, id: u64, url: String, referer: String, user_agent: String,
+    bounds: Bounds, hidden: bool, block_ads: bool,
+) -> Res<()> {
+    let target = http_url(&url)?;
+    let mut slot = st.embed.lock().await;
+    if stale(&st.embed_seq, id) {
+        return Ok(());
+    }
+    if let Some(old) = slot.take() {
+        let _ = old.close();
+    }
+    let window = app.get_window("main").ok_or("Không thấy cửa sổ chính")?;
+    let loaded = Arc::new(AtomicBool::new(false));
+    let (nav, app2) = (loaded.clone(), app.clone());
+    let hosts = Mutex::new(Vec::<String>::new());
+
+    #[cfg(windows)]
+    let first = Url::parse("about:blank").unwrap();
+    #[cfg(not(windows))]
+    let first = target.clone();
+
+    let label = format!("embed-{}", st.embed_id.fetch_add(1, Ordering::Relaxed));
+    let mut builder = WebviewBuilder::new(label, WebviewUrl::External(first))
+        .data_directory(app.path().app_local_data_dir().map_err(err)?.join("embed-profile"))
+        .initialization_script_for_all_frames(include_str!("autoplay.js"))
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .on_download(|_, _| false)
+        .on_permission_request(|_, _| PermissionResponse::Deny)
+        .on_navigation(move |u| {
+            if u.as_str() == "about:blank" {
+                return true;
+            }
+            if !matches!(u.scheme(), "http" | "https") {
+                return false;
+            }
+            // Trang đã tải xong mà còn nhảy sang tên miền khác thường là quảng cáo.
+            let host = u.host_str().unwrap_or("").to_string();
+            let mut known = hosts.lock().unwrap();
+            if nav.load(Ordering::Relaxed) && !known.contains(&host) {
+                return false;
+            }
+            known.push(host);
+            true
+        })
+        .on_page_load(move |_, p| {
+            if p.event() == PageLoadEvent::Finished && p.url().as_str() != "about:blank" {
+                loaded.store(true, Ordering::Relaxed);
+                notify(&app2, "embed-loaded", json!({ "id": id }));
+            }
+        });
+
+    if !user_agent.is_empty() {
+        builder = builder.user_agent(&user_agent);
+    }
+
+    let x = if hidden { -20000.0 } else { bounds.x };
+    let wv = window
+        .add_child(
+            builder,
+            PhysicalPosition::new(x, bounds.y),
+            PhysicalSize::new(bounds.w.max(320.0), bounds.h.max(180.0)),
+        )
+        .map_err(err)?;
+
+    #[cfg(windows)]
+    {
+        let on = collector(&app, id);
+        let (a1, a2) = (app.clone(), app.clone());
+        wv.with_webview(move |p| {
+            let hooks = capture::Hooks {
+                start_url: target.to_string(),
+                referer,
+                block_ads,
+                muted: hidden,
+                on_request: Box::new(move |s, ct, st| on(s, ct, st)),
+                on_fullscreen: Box::new(move |on| notify(&a1, "embed-fullscreen", json!(on))),
+            };
+            if let Err(e) = capture::attach(p.controller(), p.environment(), hooks) {
+                notify(&a2, "embed-error", json!({ "id": id, "message": e.to_string() }));
+            }
+        })
+        .map_err(err)?;
+    }
+    #[cfg(not(windows))]
+    let _ = (referer, block_ads, collector(&app, id));
+
+    *slot = Some(wv);
+    Ok(())
+}
+
+/// Đặt lại vị trí. `bounds` rỗng nghĩa là đẩy ra ngoài vùng nhìn thấy.
+#[tauri::command]
+async fn embed_place(st: State<'_, App>, bounds: Option<Bounds>, muted: bool) -> Res<()> {
+    let slot = st.embed.lock().await;
+    let Some(wv) = slot.as_ref() else { return Ok(()) };
+    match bounds {
+        Some(b) => {
+            wv.set_position(PhysicalPosition::new(b.x, b.y)).map_err(err)?;
+            wv.set_size(PhysicalSize::new(b.w.max(1.0), b.h.max(1.0))).map_err(err)?;
+        }
+        None => wv.set_position(PhysicalPosition::new(-20000.0, 0.0)).map_err(err)?,
+    }
+    #[cfg(windows)]
+    wv.with_webview(move |p| capture::set_muted(&p.controller(), muted)).map_err(err)?;
+    #[cfg(not(windows))]
+    let _ = muted;
+    Ok(())
+}
+
+#[tauri::command]
+async fn embed_close(st: State<'_, App>, id: u64) -> Res<()> {
+    let mut slot = st.embed.lock().await;
+    if stale(&st.embed_seq, id) {
+        return Ok(());
+    }
+    if let Some(wv) = slot.take() {
+        wv.close().map_err(err)?;
+    }
+    Ok(())
+}
+
+// ---------- mpv ----------
+
+#[tauri::command]
+async fn mpv_play(app: AppHandle, st: State<'_, App>, id: u64, stream: Stream, start: f64, volume: f64) -> Res<()> {
+    http_url(&stream.url)?;
+    let mut slot = st.mpv.lock().await;
+    if stale(&st.mpv_seq, id) {
+        return Ok(());
+    }
+    // Mỗi lần phát dùng một tiến trình mới: không lẫn sự kiện và header của video trước.
+    let gen = st.mpv_gen.fetch_add(1, Ordering::SeqCst) + 1;
+    if let Some(old) = slot.take() {
+        tauri::async_runtime::spawn(old.stop());
+    }
+    #[cfg(windows)]
+    let wid = Some(surface::handle()).filter(|h| *h != 0);
+    #[cfg(not(windows))]
+    let wid = None;
+    let (app2, current) = (app.clone(), st.mpv_gen.clone());
+    let mut m = Mpv::start(mpv::locate(app.path().resource_dir().ok()), wid, volume, move |mut v| {
+        if current.load(Ordering::SeqCst) == gen {
+            v["id"] = json!(id);
+            notify(&app2, "mpv", v);
+        }
+    })
+    .await?;
+    for c in mpv::load_commands(&stream, start) {
+        m.send(c);
+    }
+    if !m.alive() {
+        return Err("mpv đã thoát bất ngờ".into());
+    }
+    *slot = Some(m);
+    Ok(())
+}
+
+#[tauri::command]
+async fn mpv_command(st: State<'_, App>, cmd: Vec<Value>) -> Res<()> {
+    if !mpv::allowed(&cmd) {
+        return Err("Lệnh không được phép".into());
+    }
+    if let Some(m) = st.mpv.lock().await.as_ref() {
+        m.send(Value::Array(cmd));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn mpv_stop(st: State<'_, App>, id: u64) -> Res<()> {
+    let mut slot = st.mpv.lock().await;
+    if stale(&st.mpv_seq, id) {
+        return Ok(());
+    }
+    let old = slot.take();
+    st.mpv_gen.fetch_add(1, Ordering::SeqCst);
+    drop(slot);
+    if let Some(m) = old {
+        m.stop().await;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn video_place(app: AppHandle, bounds: Option<Bounds>) -> Res<()> {
+    app.run_on_main_thread(move || {
+        #[cfg(windows)]
+        surface::place(bounds);
+        #[cfg(not(windows))]
+        let _ = bounds;
+    })
+    .map_err(err)
+}
+
+#[tauri::command]
+async fn set_fullscreen(app: AppHandle, on: bool) -> Res<()> {
+    let w = app.get_window("main").ok_or("Không thấy cửa sổ chính")?;
+    w.set_fullscreen(on).map_err(err)
+}
+
+fn main() {
+    // mpv thiếu DLL thì báo lỗi ngay trong app thay vì bật hộp thoại của Windows và treo ở đó.
+    // Tiến trình con thừa hưởng thiết lập này.
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALERRORS};
+        SetErrorMode(SEM_FAILCRITICALERRORS);
+    }
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .manage(App::default())
+        .setup(|app| {
+            if let Ok(d) = app.path().app_cache_dir() {
+                std::thread::spawn(move || poster::prune(&d.join("posters")));
+            }
+            #[cfg(windows)]
+            {
+                let h = app.handle().clone();
+                let win = app.get_window("main").ok_or("thiếu cửa sổ chính")?;
+                surface::create(win.hwnd()?, move |kind, v| {
+                    if kind == "click" {
+                        // Trả bàn phím về giao diện để phím tắt hoạt động.
+                        if let Some(w) = h.get_webview("main") {
+                            let _ = w.set_focus();
+                        }
+                    }
+                    notify(&h, "video-input", json!({ "kind": kind, "value": v }));
+                })?;
+            }
+            let _ = app;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            load_library, save_library, parse_links, import_file, import_dropped, export_file, fetch_json, find_subs, poster, probe,
+            embed_open, embed_place, embed_close, mpv_play, mpv_command, mpv_stop, video_place, set_fullscreen
+        ])
+        .build(tauri::generate_context!())
+        .expect("không khởi động được app")
+        .run(|app, e| {
+            if let tauri::RunEvent::Exit = e {
+                // Không để mpv chạy ngầm sau khi đóng app.
+                tauri::async_runtime::block_on(async {
+                    if let Some(m) = app.state::<App>().mpv.lock().await.take() {
+                        m.stop().await;
+                    }
+                });
+            }
+        });
+}

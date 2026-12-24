@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "../mpv/mpv.exe": "mpv/mpv.exe",
+      "../mpv/vulkan-1.dll": "mpv/vulkan-1.dll"
+    }
+  }
+}

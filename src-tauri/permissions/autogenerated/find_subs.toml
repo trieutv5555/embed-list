@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-find-subs"
+description = "Enables the find_subs command without any pre-configured scope."
+commands.allow = ["find_subs"]
+
+[[permission]]
+identifier = "deny-find-subs"
+description = "Denies the find_subs command without any pre-configured scope."
+commands.deny = ["find_subs"]

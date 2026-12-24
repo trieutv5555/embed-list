@@ -1,0 +1,27 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Chỉ giao diện của app được gọi lệnh. Trang embed không có quyền nào.",
+  "webviews": ["main"],
+  "permissions": [
+    "core:event:default",
+    "allow-load-library",
+    "allow-save-library",
+    "allow-parse-links",
+    "allow-import-file",
+    "allow-import-dropped",
+    "allow-export-file",
+    "allow-fetch-json",
+    "allow-find-subs",
+    "allow-poster",
+    "allow-probe",
+    "allow-embed-open",
+    "allow-embed-place",
+    "allow-embed-close",
+    "allow-mpv-play",
+    "allow-mpv-command",
+    "allow-mpv-stop",
+    "allow-video-place",
+    "allow-set-fullscreen"
+  ]
+}

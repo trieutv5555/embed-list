@@ -1,0 +1,6 @@
+/src-tauri/target/
+/src-tauri/gen/
+/mpv/
+/ios/web/
+/ios/*.xcodeproj/
+/ios/Info.plist
