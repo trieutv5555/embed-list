@@ -19,6 +19,14 @@ Danh sách phim đã tải được lưu 3 ngày. Bấm **↻** để làm mới
 
 App nhớ vị trí từng tập và tự phát tiếp từ chỗ cũ. Xem quá 95% thì tính là đã xem. Thẻ **Đang xem** liệt kê các phim gần đây; phim từ API được lấy lại danh sách tập mỗi lần mở nên luôn có tập mới. Kênh trực tiếp không được nhớ.
 
+## Nguồn là trang web
+
+Dán thẳng link trang danh sách phim vào **Thêm nguồn**. App tải HTML bằng yêu cầu GET thường và lấy mọi link có kèm ảnh.
+
+- Trang kế tiếp theo kiểu `/page/2/`. Kiểu khác thì viết `{page}` vào chỗ số trang.
+- Trong trang phim, app tìm link m3u8 viết thẳng hoặc giấu trong `atob("...")`. Không thấy thì mới mở trang ngầm để bắt luồng.
+- Lấy lẫn cả mục không phải phim thì điền **Mẫu mục phim** bằng bộ chọn CSS, ví dụ `li.list-top-movie-item`.
+
 ## Phụ đề
 
 App tìm link `.vtt`, `.srt`, `.ass` trong mã trang embed (ví dụ `const subtitleUrl = "..."`) và nạp vào mpv. Có nhiều phụ đề thì ưu tiên tiếng Việt, đổi hoặc tắt ở ô chọn phụ đề trên thanh điều khiển.

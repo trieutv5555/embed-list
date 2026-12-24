@@ -98,3 +98,4 @@ textarea{width:100%;resize:vertical;font:13px/1.5 Consolas,monospace;user-select
 body.fs #bar.lite{display:none}
 #mute .off,#mute.muted .on{display:none}
 #mute.muted .off{display:inline}
+body.nosearch #searchBox{display:none}

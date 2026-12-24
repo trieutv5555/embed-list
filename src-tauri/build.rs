@@ -7,7 +7,7 @@ fn main() {
             "import_file",
             "import_dropped",
             "export_file",
-            "fetch_json",
+            "fetch_text",
             "find_subs",
             "poster",
             "probe",

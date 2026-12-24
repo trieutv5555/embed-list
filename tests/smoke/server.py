@@ -1,6 +1,6 @@
 """API phim, trang embed và luồng HLS giả. Luồng chỉ mở khi có Referer của trang embed.
 Dùng: python server.py THU_MUC_MEDIA"""
-import http.server, json, os, sys, urllib.parse as U
+import base64, http.server, json, os, sys, urllib.parse as U
 P, DIR = 8790, sys.argv[1]
 A, B = f"http://localhost:{P}", f"http://127.0.0.1:{P}"
 class H(http.server.BaseHTTPRequestHandler):
@@ -24,6 +24,24 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.out({"items": [{"name": f"Phim thử {i}", "origin_name": f"Movie {i}", "slug": f"phim-{i}", "episode_current": "Tập 3", "poster_url": f"{B}/poster.jpg"} for i in range(1, 21)], "pagination": {"totalPages": 1, "totalItems": 20}})
         if p.startswith("/api/phim/"):
             return self.out({"episodes": [{"server_name": "Vietsub", "server_data": [{"name": str(k), "link_embed": f"{A}/embed/{k}"} for k in (1, 2, 3)]}]})
+        # Trang web phim: danh sách phân trang kiểu /page/2/, link m3u8 giấu trong atob().
+        if p == "/web/" or p.startswith("/web/page/"):
+            n = int(p.split("/")[3]) if "/page/" in p else 1
+            if n > 3: return self.out("<html>404</html>", "text/html", 404)
+            li = lambda i, c="list-top-movie-item": f"""<li class="{c}">
+                <a class="list-top-movie-link" href="/phim-web-{i}.html" title="Phim web {i} - Web {i}">
+                    <div class="list-top-movie-item-thumb" style="background-image: url('/poster.jpg?{i}')"></div>
+                    <div class="list-top-movie-item-info"><span class="list-top-movie-item-vn">Phim web {i}</span><span class="list-top-movie-item-view">View: 636,958</span></div>
+                </a></li>"""
+            return self.out("<!doctype html><html><body><a href='/'><img src='/logo.png'></a><ul>" + "".join(li(i) for i in range(n * 12 - 11, n * 12 + 1)) + "</ul><ul id=hot>" + li(1) + "</ul><a href='/web/page/2/'>2</a></body></html>", "text/html")
+        if p.startswith("/phim-web-"):
+            b64 = base64.b64encode(f"{B}/hls/master.m3u8".encode()).decode()
+            src = f'file: window.atob("{b64}")' if p != "/phim-web-2.html" else "file: giaiMa()"
+            return self.out(f"""<!doctype html><html><body><video muted></video><script>const giaiMa = () => ["/hls", "master" + ".m3u" + "8"].join("/");
+                var cfg = {{ sources: [{{ {src},
+                    label: "Auto",
+                    type: "application/vnd.apple.mpegurl" }}], tracks: [{{file: "/subtitle.vtt"}}] }};
+                fetch(cfg.sources[0].file);</script></body></html>""", "text/html")
         # Trang ngoài và trình phát nằm ở hai tên miền khác nhau.
         if p.startswith("/embed/"): return self.out(f"<!doctype html><title>e</title><body style='margin:0'><iframe src='{B}/player' width=100% height=400 allow=autoplay></iframe>", "text/html")
         if p == "/player": return self.out("<!doctype html><meta charset=utf-8><body style='background:#234;color:#fff'>Trình phát của trang<br><video controls muted playsinline></video><script>const subtitleUrl = `" + B + "/subtitle.vtt`;const v=document.querySelector('video');if(v.canPlayType('application/vnd.apple.mpegurl'))v.src='/hls/master.m3u8';else fetch('/hls/master.m3u8').then(r=>r.text())</script>", "text/html")

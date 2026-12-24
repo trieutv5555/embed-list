@@ -11,7 +11,7 @@
     "allow-import-file",
     "allow-import-dropped",
     "allow-export-file",
-    "allow-fetch-json",
+    "allow-fetch-text",
     "allow-find-subs",
     "allow-poster",
     "allow-probe",

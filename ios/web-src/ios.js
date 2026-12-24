@@ -61,10 +61,7 @@
     parse_links: async ({ text }) => Core.parse(text),
     import_file: async () => { const s = await native("pick"); return s == null ? null : Core.parse(s); },
     export_file: ({ items }) => native("share", { name: "embed-list.m3u", text: Core.toM3u(items) }),
-    fetch_json: async (a) => {
-      const s = await text(a.url, a, "application/json");
-      try { return JSON.parse(s); } catch { throw "Link này không trả về JSON"; }
-    },
+    fetch_text: (a) => text(a.url, a, "application/json,text/html;q=0.9,*/*;q=0.8"),
     find_subs: async (a) => Core.subtitlesIn(await text(a.url, a, "text/html"), a.url),
     probe: async (a) => (await http(a.url, a, "*/*")).status,
     poster: async (a) => {

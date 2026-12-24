@@ -22,7 +22,7 @@
     <select id="source" aria-label="Nguồn API"></select>
     <button id="refresh" title="Làm mới danh sách phim" aria-label="Làm mới danh sách phim">↻</button>
     <button id="srcEdit">Sửa</button>
-    <button id="srcAdd" class="primary">Thêm API</button>
+    <button id="srcAdd" class="primary" title="Thêm nguồn phim">Thêm</button>
   </div>
   <div id="searchBox">
     <input id="search" type="search" placeholder="Tìm theo tên hoặc link" aria-label="Tìm" autocomplete="off" aria-controls="suggest">
@@ -114,14 +114,15 @@
 
 <dialog id="srcDlg">
   <form method="dialog">
-    <h2 id="srcTitle">Thêm API phim</h2>
-    <p>Dán link API trả về danh sách phim (JSON có <code>items</code>). App tự đổi số <code>page</code> để tải trang kế tiếp.</p>
-    <label>Link danh sách <input id="sList" required pattern="https?://.+" placeholder="https://ten-mien/api/...?page=1"></label>
+    <h2 id="srcTitle">Thêm nguồn phim</h2>
+    <p>Dán link API (JSON có <code>items</code>) hoặc link trang danh sách phim. App tự nhận loại nguồn và tự tải trang kế tiếp.</p>
+    <label>Link danh sách <input id="sList" required pattern="https?://.+" placeholder="https://ten-mien/api/...?page=1 hoặc https://ten-mien/phim-le/"></label>
     <label>Link chi tiết phim <input id="sDetail" placeholder="Để trống: /api/phim/{slug} cùng tên miền"></label>
     <label>Link tìm kiếm <input id="sSearch" placeholder="Để trống: /api/tim-kiem?keyword=...&amp;limit=20"></label>
+    <label>Mẫu mục phim (chỉ cho trang web) <input id="sItem" spellcheck="false" placeholder="Để trống: tự nhận. Ví dụ li.list-top-movie-item"></label>
     <label>Tên hiển thị <input id="sName" placeholder="Để trống: dùng tên miền"></label>
     <div class="hdr" id="sHdr"></div>
-    <div class="actions"><button id="sDelete" value="delete" class="danger" formnovalidate>Xoá API</button><span></span><button value="cancel" formnovalidate>Huỷ</button><button value="ok" class="primary">Lưu</button></div>
+    <div class="actions"><button id="sDelete" value="delete" class="danger" formnovalidate>Xoá nguồn</button><span></span><button value="cancel" formnovalidate>Huỷ</button><button value="ok" class="primary">Lưu</button></div>
   </form>
 </dialog>
 

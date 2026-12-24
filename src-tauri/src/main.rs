@@ -173,10 +173,12 @@ async fn download(url: Url, user_agent: &str, referer: &str, accept: &str, max: 
     Ok(body)
 }
 
+/// Tải JSON của API hoặc HTML của trang phim, giao diện tự phân biệt.
 #[tauri::command]
-async fn fetch_json(url: String, referer: String, user_agent: String) -> Res<Value> {
-    let b = download(http_url(&url)?, &user_agent, &referer, "application/json", 20 << 20).await?;
-    serde_json::from_slice(&b).map_err(|_| "Link này không trả về JSON".into())
+async fn fetch_text(url: String, referer: String, user_agent: String) -> Res<String> {
+    let accept = "application/json,text/html;q=0.9,*/*;q=0.8";
+    let b = download(http_url(&url)?, &user_agent, &referer, accept, 20 << 20).await?;
+    Ok(String::from_utf8_lossy(&b).into_owned())
 }
 
 /// Đọc mã trang embed để lấy link phụ đề, không cần mở trang trong WebView.
@@ -486,7 +488,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            load_library, save_library, parse_links, import_file, import_dropped, export_file, fetch_json, find_subs, poster, probe,
+            load_library, save_library, parse_links, import_file, import_dropped, export_file, fetch_text, find_subs, poster, probe,
             embed_open, embed_place, embed_close, mpv_play, mpv_command, mpv_stop, video_place, set_fullscreen
         ])
         .build(tauri::generate_context!())
