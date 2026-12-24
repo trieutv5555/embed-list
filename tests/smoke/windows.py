@@ -1,45 +1,54 @@
-import json, os, shutil, subprocess, sys, time
-import psutil
+import ctypes, os, shutil, subprocess, sys, time
+from ctypes import wintypes
+import psutil, pyautogui
 from PIL import ImageGrab
-from playwright.sync_api import sync_playwright
 
+pyautogui.FAILSAFE = False
+u = ctypes.windll.user32
 d = os.path.join(os.environ["APPDATA"], "vn.embedlist.app"); os.makedirs(d, exist_ok=True)
 shutil.copy("tests/smoke/library.json", os.path.join(d, "library.json"))
-subprocess.Popen([sys.executable, "tests/smoke/server.py", "media"], stdout=open("shots/server.txt", "w", encoding="utf-8"), stderr=subprocess.STDOUT, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+subprocess.Popen([sys.executable, "tests/smoke/server.py", "media"], stdout=open("shots/server.txt", "w", encoding="utf-8"), stderr=subprocess.STDOUT)
 exe = next(os.path.join(r, "embed-list.exe") for r, _, f in os.walk("app") if "embed-list.exe" in f)
-env = {**os.environ, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": "--remote-debugging-port=9222"}
 out = open("shots/state.txt", "w", encoding="utf-8")
 def log(*a): print(*a, file=out, flush=True); print(*a, flush=True)
-STATE = """JSON.stringify({mode:mode(),stage:play&&play.stage,item:play&&play.item.name,time:play&&play.time,duration:play&&play.duration,resume:play&&play.resume,referer:play&&play.stream&&play.stream.referer,
- vid:[...document.getElementById('vid').options].map(o=>o.text+(o.selected?'*':'')),sid:[...document.getElementById('sid').options].map(o=>o.text+(o.selected?'*':'')),message:document.getElementById('message').textContent,notice:document.getElementById('noticeText').textContent,status:document.getElementById('statusText').textContent})"""
-def mem():
+def procs():
     r = {}
     for p in psutil.process_iter(["name", "cmdline"]):
         n = (p.info["name"] or "").lower()
         if n in ("mpv.exe", "embed-list.exe", "msedgewebview2.exe"):
-            c = " ".join(p.info["cmdline"] or []); t = next((x.split("=")[1] for x in c.split() if x.startswith("--type=")), "")
-            try: r[f"{n} {t}"] = r.get(f"{n} {t}", 0) + p.memory_info().rss // 2**20
+            c = " ".join(p.info["cmdline"] or [])
+            t = next((x.split("=")[1] for x in c.split() if x.startswith("--type=")), "chinh" if n == "msedgewebview2.exe" else "")
+            try: r[f"{n} {t}".strip()] = r.get(f"{n} {t}".strip(), 0) + p.memory_info().rss // 2**20
             except Exception: pass
     return r
 
-def run(p, name, steps):
-    app = subprocess.Popen([exe], env=env)
-    for _ in range(40):
-        time.sleep(1)
-        try: b = p.chromium.connect_over_cdp("http://127.0.0.1:9222"); break
-        except Exception: b = None
-    if not b: ImageGrab.grab().save(f"shots/{name}-fail.png"); log(name, "không mở được giao diện", app.poll()); sys.exit(1)
-    g = next(x for c in b.contexts for x in c.pages if "tauri" in x.url)
-    g.on("pageerror", lambda e: log("LỖI JS", e))
-    time.sleep(4)
-    for label, js, wait in steps:
-        if js: g.evaluate(js)
-        time.sleep(wait); ImageGrab.grab().save(f"shots/{name}-{label}.png"); log(name, label, g.evaluate(STATE)); log("  RAM MB", mem())
-    app.terminate(); time.sleep(3); log(name, "sau khi tắt", mem())
+class App:
+    def __init__(self, name):
+        self.name = name; self.p = subprocess.Popen([exe]); time.sleep(12)
+        self.h = u.FindWindowW(None, "Embed List")
+        u.SetWindowPos(self.h, 0, 0, 0, 0, 0, 1 | 4); u.SetForegroundWindow(self.h); time.sleep(1)
+    def at(self, x, y):
+        p = wintypes.POINT(x, y); u.ClientToScreen(self.h, ctypes.byref(p)); return p.x, p.y
+    def click(self, x, y, wait=1, double=False):
+        pyautogui.moveTo(*self.at(x, y)); time.sleep(.2)
+        (pyautogui.doubleClick if double else pyautogui.click)(); time.sleep(wait)
+    def key(self, k, wait=1): pyautogui.press(k); time.sleep(wait)
+    def shot(self, label): ImageGrab.grab().save(f"shots/{self.name}-{label}.png"); log(self.name, label, "| RAM MB:", procs())
 
-with sync_playwright() as p:
-    run(p, "win1", [("1-kho", "", 1), ("2-phim", "document.querySelectorAll('.row')[0].click()", 2), ("3-phat", "document.querySelectorAll('.row')[0].click()", 14),
-        ("4-tua", "mpv('seek',60,'absolute')", 6), ("5-360p", "(()=>{const v=document.getElementById('vid');v.selectedIndex=v.options.length-1;v.onchange({target:v})})()", 8),
-        ("6-full", "setFull(true)", 5), ("7-hop-thoai", "setFull(false).then(()=>document.getElementById('srcAdd').click()),document.querySelector('#back').click()", 3),
-        ("8-tap-sau", "document.querySelector('dialog[open]').close(),go(1)", 14), ("9-tap-truoc", "go(-1)", 14), ("10-web", "openWeb()", 8), ("11-dung", "stop()", 2)])
-    run(p, "win2", [("1-dang-xem", "setTab('recent')", 1), ("2-xem-tiep", "document.querySelector('.row').click()", 16)])
+a = App("w1")
+a.shot("01-kho")
+a.click(120, 165, 3); a.shot("02-tap")
+a.click(100, 183, 16); a.shot("03-phat")
+for _ in range(4): a.key("right", .5)
+time.sleep(4); a.shot("04-tua-40s")
+a.click(750, 300, 2); a.shot("05-bam-video-tam-dung"); a.click(750, 300, 2)
+a.click(750, 300, 4, True); a.shot("06-nhap-dup-full"); a.key("f", 3); a.shot("07-thoat-full")
+a.key("n", 16); a.shot("08-tap-sau")
+a.click(100, 67, 1); a.click(353, 67, 2); a.shot("09-hop-thoai"); a.key("esc", 2)
+a.click(1000, 692, 10); a.shot("10-trang-web")
+a.click(258, 22, 2); a.shot("11-dang-xem")
+u.PostMessageW(a.h, 0x10, 0, 0); time.sleep(5); log("sau khi đóng app:", procs(), "mã thoát", a.p.poll())
+b = App("w2")
+b.click(258, 22, 1); b.shot("01-dang-xem")
+b.click(120, 160, 18); b.shot("02-xem-tiep")
+b.p.kill(); time.sleep(4); log("sau khi app bị tắt ngang:", procs())
