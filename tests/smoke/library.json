@@ -1,0 +1,1 @@
+{"version":1,"items":[],"settings":{"volume":80,"ads":true,"next":true,"sources":[{"id":1,"name":"API thử","list":"http://127.0.0.1:8790/api/phim-moi?page=1","detail":"","search":""}],"source":1,"tab":"api"}}

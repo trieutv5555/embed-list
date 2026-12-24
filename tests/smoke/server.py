@@ -1,0 +1,36 @@
+"""API phim, trang embed và luồng HLS giả. Luồng chỉ mở khi có Referer của trang embed.
+Dùng: python server.py THU_MUC_MEDIA"""
+import http.server, json, os, sys, urllib.parse as U
+P, DIR = 8790, sys.argv[1]
+A, B = f"http://localhost:{P}", f"http://127.0.0.1:{P}"
+class H(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def out(self, body, ct="application/json", code=200):
+        b = body if isinstance(body, bytes) else body.encode() if isinstance(body, str) else json.dumps(body).encode()
+        rng = self.headers.get("Range", "")
+        if code == 200 and rng.startswith("bytes="):
+            s, e = rng[6:].split("-"); s = int(s or 0); e = min(int(e or len(b) - 1), len(b) - 1)
+            self.send_response(206); self.send_header("Content-Range", f"bytes {s}-{e}/{len(b)}"); b = b[s:e + 1]
+        else: self.send_response(code)
+        self.send_header("Content-Type", ct); self.send_header("Content-Length", str(len(b))); self.send_header("Accept-Ranges", "bytes"); self.end_headers()
+        self.wfile.write(b)
+    do_HEAD = lambda self: self.do_GET()
+    def do_GET(self):
+        p = U.urlparse(self.path).path
+        ref = self.headers.get("Referer", "")
+        print(self.path, "| ref:", ref or "-", "| ua:", self.headers.get("User-Agent", "-")[:90], flush=True)
+        if p == "/state": return self.out({})
+        if p == "/api/phim-moi":
+            return self.out({"items": [{"name": f"Phim thử {i}", "origin_name": f"Movie {i}", "slug": f"phim-{i}", "episode_current": "Tập 3", "poster_url": f"{B}/poster.jpg"} for i in range(1, 21)], "pagination": {"totalPages": 1, "totalItems": 20}})
+        if p.startswith("/api/phim/"):
+            return self.out({"episodes": [{"server_name": "Vietsub", "server_data": [{"name": str(k), "link_embed": f"{A}/embed/{k}"} for k in (1, 2, 3)]}]})
+        # Trang ngoài và trình phát nằm ở hai tên miền khác nhau.
+        if p.startswith("/embed/"): return self.out(f"<!doctype html><title>e</title><body style='margin:0'><iframe src='{B}/player' width=100% height=400 allow=autoplay></iframe>", "text/html")
+        if p == "/player": return self.out("<!doctype html><meta charset=utf-8><body style='background:#234;color:#fff'>Trình phát của trang<br><video controls muted playsinline></video><script>const subtitleUrl = `" + B + "/subtitle.vtt`;const v=document.querySelector('video');if(v.canPlayType('application/vnd.apple.mpegurl'))v.src='/hls/master.m3u8';else fetch('/hls/master.m3u8').then(r=>r.text())</script>", "text/html")
+        f = os.path.join(DIR, os.path.basename(p))
+        if p.startswith("/hls/") and not ref.startswith(B): return self.out("thiếu referer", "text/plain", 403)
+        if not os.path.isfile(f): return self.out("", "text/plain", 404)
+        ct = {"m3u8": "application/vnd.apple.mpegurl", "ts": "video/mp2t", "vtt": "text/vtt", "jpg": "image/jpeg"}.get(p.rsplit(".", 1)[-1], "application/octet-stream")
+        self.out(open(f, "rb").read(), ct)
+    def log_message(self, *a): pass
+http.server.ThreadingHTTPServer(("", P), H).serve_forever()

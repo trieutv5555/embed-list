@@ -42,6 +42,14 @@ final class MainController: UIViewController, WKScriptMessageHandlerWithReply, W
         ui.evaluateJavaScript("window.__native(\"\(name)\",\(json))", completionHandler: nil)
     }
 
+    #if DEBUG
+    /// Kịch bản của tests/smoke, chỉ có trong bản chạy thử.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let js = ProcessInfo.processInfo.environment["SMOKE_JS"] else { return }
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+    #endif
+
     // iOS có thể tắt tiến trình giao diện khi thiếu bộ nhớ.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         player.close()
