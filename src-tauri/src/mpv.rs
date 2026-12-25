@@ -19,6 +19,8 @@ const OBSERVE: &[&str] = &[
 pub struct Mpv {
     child: Child,
     tx: mpsc::UnboundedSender<Value>,
+    /// Sống cùng mpv, tắt theo mpv.
+    pub relay: Option<crate::relay::Relay>,
 }
 
 fn exe_name() -> &'static str {
@@ -199,7 +201,7 @@ impl Mpv {
             }
             on_event(json!({ "event": "exit" }));
         });
-        Ok(Self { child, tx })
+        Ok(Self { child, tx, relay: None })
     }
 
     pub fn send(&self, cmd: Value) -> bool {

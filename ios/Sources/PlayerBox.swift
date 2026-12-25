@@ -20,6 +20,7 @@ final class PlayerBox: NSObject {
     private var watchers: [NSKeyValueObservation] = []
     private var notes: [NSObjectProtocol] = []
     private var timer: Any?
+    private var relay: Relay?
 
     init(host: MainController) {
         self.host = host
@@ -72,7 +73,16 @@ final class PlayerBox: NSObject {
         guard mine == id else { return }
         let headers = a.raw["headers"] as? [String: String] ?? [:]
         var options: [String: Any] = ["AVURLAssetHTTPHeaderFieldsKey": headers, AVURLAssetHTTPCookiesKey: cookies]
-        if await Net.disguisedHLS(url, headers) {
+        var link = url
+        let disguised = await Net.disguisedHLS(url, headers)
+        if disguised || url.path.lowercased().contains(".m3u8"), await Relay.needed(url, headers, cookies) {
+            // Trạm tự gửi Referer, Cookie tới nguồn.
+            let r = try Relay(headers, cookies)
+            let local = try await r.start(url)
+            guard mine == id else { return r.stop() }
+            relay = r
+            link = local
+        } else if disguised {
             if #available(iOS 17.0, *) {
                 options[AVURLAssetOverrideMIMETypeKey] = "application/vnd.apple.mpegurl"
             } else {
@@ -80,7 +90,7 @@ final class PlayerBox: NSObject {
             }
         }
         guard mine == id else { return }
-        let asset = AVURLAsset(url: url, options: options)
+        let asset = AVURLAsset(url: link, options: options)
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = 0
 
@@ -197,6 +207,8 @@ final class PlayerBox: NSObject {
         timer = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
+        relay?.stop()
+        relay = nil
     }
 }
 

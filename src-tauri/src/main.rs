@@ -5,6 +5,7 @@ mod capture;
 mod mpv;
 mod playlist;
 mod poster;
+mod relay;
 mod sniff;
 mod surface;
 
@@ -397,9 +398,16 @@ async fn embed_close(app: AppHandle, st: State<'_, App>, id: u64) -> Res<()> {
 // ---------- mpv ----------
 
 #[tauri::command]
-async fn mpv_play(app: AppHandle, st: State<'_, App>, id: u64, stream: Stream, start: f64, volume: f64) -> Res<()> {
+async fn mpv_play(app: AppHandle, st: State<'_, App>, id: u64, mut stream: Stream, start: f64, volume: f64) -> Res<()> {
     http_url(&stream.url)?;
-    let hls = disguised_hls(&stream).await;
+    let mut hls = disguised_hls(&stream).await;
+    let mut relay = None;
+    if (hls || stream.url.to_ascii_lowercase().contains(".m3u8")) && relay::needed(&stream).await {
+        let r = relay::start(&stream).await.map_err(err)?;
+        // Trạm tự gửi Referer, Cookie tới nguồn; mpv chỉ nói chuyện với trạm.
+        stream = Stream { url: r.url.clone(), ..Default::default() };
+        (hls, relay) = (false, Some(r));
+    }
     let mut slot = st.mpv.lock().await;
     if stale(&st.mpv_seq, id) {
         return Ok(());
@@ -427,6 +435,7 @@ async fn mpv_play(app: AppHandle, st: State<'_, App>, id: u64, stream: Stream, s
     if !m.alive() {
         return Err("mpv đã thoát bất ngờ".into());
     }
+    m.relay = relay;
     *slot = Some(m);
     Ok(())
 }

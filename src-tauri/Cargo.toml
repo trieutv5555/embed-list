@@ -1,6 +1,6 @@
 [package]
 name = "embed-list"
-version = "0.7.1"
+version = "0.7.2"
 description = "Xem danh sách link embed như danh sách m3u8"
 edition = "2021"
 rust-version = "1.94"
