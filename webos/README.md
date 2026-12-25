@@ -1,0 +1,35 @@
+# Embed List cho tivi LG webOS 5
+
+Dùng chung phần đọc nguồn (`ui/api.js`, `ui/site.js`) và phụ đề (`ios/web-src/core.js`) với các bản khác.
+
+- `app/`: giao diện tivi, điều khiển bằng remote. Phát bằng trình phát phần cứng của TV, không được thì chuyển sang hls.js.
+- `service/`: dịch vụ nền Node 8 trên TV. Tải trang và chuyển tiếp video kèm Referer, User-Agent. Chỉ nghe ở 127.0.0.1. Cổng 8788 cho mạng LAN chỉ mở khi đang ở màn hình Nhập và đòi mã PIN.
+
+## Đóng gói
+
+```
+npm install --no-save esbuild hls.js @webos-tools/cli
+node webos/build.mjs
+npx ares-package -n webos/dist/app webos/dist/service
+```
+
+Thử dịch vụ bằng Node 8: `node webos/tests/service.test.js`
+
+## Cài lên tivi
+
+1. Trên TV, cài app **Developer Mode** từ LG Content Store, đăng nhập tài khoản LG Developer, bật Dev Mode và Key Server.
+2. Trên máy tính cùng mạng, mở **webOS Dev Manager**, thêm TV bằng IP và mã passphrase hiện trên TV.
+3. Chọn Install rồi chọn file `.ipk`.
+
+Dev Mode có thời hạn, cần gia hạn trong app Developer Mode. Hết hạn thì TV gỡ các app cài kiểu này.
+
+## Remote
+
+| Nút | Khi xem | Ở danh sách |
+|---|---|---|
+| Trái, Phải | Tua (giữ để tua nhanh) | Di chuyển |
+| OK | Tạm dừng, phát | Chọn |
+| Lên, Xuống | Hiện nút điều khiển | Di chuyển |
+| CH+, CH- | Tập sau, tập trước | Lên, xuống một trang |
+| Đỏ | | Xoá mục (Đang xem, Danh sách) |
+| Xanh dương | | Làm mới kho phim |

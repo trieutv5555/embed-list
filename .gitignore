@@ -5,3 +5,5 @@
 /ios/*.xcodeproj/
 /ios/Info.plist
 /node_modules/
+/webos/dist/
+*.ipk

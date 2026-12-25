@@ -1,0 +1,13 @@
+{
+  "id": "vn.embedlist.tv",
+  "version": "0.7.0",
+  "vendor": "Embed List",
+  "type": "web",
+  "main": "index.html",
+  "title": "Embed List",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "bgColor": "#14171a",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true
+}
