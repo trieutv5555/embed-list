@@ -9,6 +9,7 @@
 <button id="go">Gửi</button><p id="m"></p>
 <script>
 var $=function(i){return document.getElementById(i)};
+if(/^#\d{6}$/.test(location.hash)){$("pin").value=location.hash.slice(1);$("t").focus()}
 $("f").onchange=function(){var r=new FileReader();r.onload=function(){$("t").value=r.result;$("s").checked=false};if(this.files[0])r.readAsText(this.files[0])};
 $("go").onclick=function(){var x=new XMLHttpRequest();x.open("POST","/send");x.onload=function(){$("m").textContent=x.responseText};x.onerror=function(){$("m").textContent="Không kết nối được với tivi"};x.send(JSON.stringify({pin:$("pin").value.trim(),text:$("t").value,as:$("s").checked?"sources":"auto"}))};
 </script></body></html>

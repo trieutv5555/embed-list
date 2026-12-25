@@ -1,5 +1,5 @@
 // node webos/build.mjs            tạo webos/dist (app + service)
-// Cần: npm install --no-save esbuild hls.js @webos-tools/cli
+// Cần: npm install --no-save esbuild hls.js qrcode-generator @webos-tools/cli
 import { transform } from "esbuild";
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -22,4 +22,6 @@ for (const [name, from] of Object.entries(js)) {
 }
 const hls = process.env.HLS_JS || path.join(path.dirname(req.resolve("hls.js")), "hls.light.min.js");
 fs.copyFileSync(hls, path.join(out, "app/hls.js"));
+const qr = fs.readFileSync(req.resolve("qrcode-generator"), "utf8");
+fs.writeFileSync(path.join(out, "app/qr.js"), "/* qrcode-generator, (c) Kazuhiko Arase, MIT */\n" + (await transform(qr, { target: "chrome68", minify: true, legalComments: "inline" })).code);
 console.log("webos/dist xong");

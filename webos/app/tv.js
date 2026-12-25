@@ -441,11 +441,17 @@ function importText(text, as) {
   return s || n ? `Đã thêm ${[s && s + " nguồn", n && n + " mục"].filter(Boolean).join(", ")}` : "Không có gì mới để thêm";
 }
 function lanScreen() {
-  const root = el("div", "page"), info = el("p", "", "Đang mở…"), pin = el("div", "pin");
-  root.append(el("h1", "", "Nhập từ điện thoại hoặc máy tính"), info, pin, button("Xong", back, "btn main"));
+  const root = el("div", "page"), info = el("p", "", "Đang mở…"), pin = el("div", "pin"), code = el("div", "qr");
+  code.hidden = true;
+  root.append(el("h1", "", "Nhập từ điện thoại hoặc máy tính"), code, info, pin, button("Xong", back, "btn main"));
   let timer = 0;
   call("lan-open", {}).then((r) => {
-    info.textContent = `Trên điện thoại hoặc máy tính cùng mạng, mở trình duyệt và vào:\n\nhttp://${r.ip}:${r.port}\n\nNhập mã PIN này:`; pin.textContent = r.pin;
+    if (!r.ip) { info.textContent = "Tivi chưa kết nối mạng. Kết nối rồi mở lại màn hình này."; return; }
+    const url = `http://${r.ip}:${r.port}`;
+    info.textContent = `Điện thoại cùng mạng với tivi: mở camera và quét mã QR.\n\nHoặc mở trình duyệt và vào:\n${url}\n\nMã PIN:`; pin.textContent = r.pin;
+    // Mã PIN nằm sau dấu # nên trình duyệt không gửi nó đi khi mở trang.
+    const q = qrcode(0, "M"); q.addData(`${url}/#${r.pin}`); q.make();
+    code.innerHTML = q.createSvgTag({ cellSize: 10, margin: 40, scalable: true }); code.hidden = false;
     timer = setInterval(async () => { try { for (const g of (await call("lan-poll")).got) { const t = importText(g.text, g.as); toast(t); } } catch {} }, 1500);
   }, (e) => { info.textContent = e.message; });
   return { root, close() { clearInterval(timer); call("lan-close").catch(() => {}); } };

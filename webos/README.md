@@ -3,12 +3,12 @@
 Dùng chung phần đọc nguồn (`ui/api.js`, `ui/site.js`) và phụ đề (`ios/web-src/core.js`) với các bản khác.
 
 - `app/`: giao diện tivi, điều khiển bằng remote. Phát bằng trình phát phần cứng của TV, không được thì chuyển sang hls.js.
-- `service/`: dịch vụ nền Node 8 trên TV. Tải trang và chuyển tiếp video kèm Referer, User-Agent. Chỉ nghe ở 127.0.0.1. Cổng 8788 cho mạng LAN chỉ mở khi đang ở màn hình Nhập và đòi mã PIN.
+- `service/`: dịch vụ nền Node 8 trên TV. Tải trang và chuyển tiếp video kèm Referer, User-Agent. Chỉ nghe ở 127.0.0.1. Cổng 8788 cho mạng LAN chỉ mở khi đang ở màn hình Nhập và đòi mã PIN. Mã QR trên màn hình đó mở trang gửi và điền sẵn PIN.
 
 ## Đóng gói
 
 ```
-npm install --no-save esbuild hls.js @webos-tools/cli
+npm install --no-save esbuild hls.js qrcode-generator @webos-tools/cli
 node webos/build.mjs
 npx ares-package -n webos/dist/app webos/dist/service
 ```
