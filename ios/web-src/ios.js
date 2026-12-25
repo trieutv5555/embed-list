@@ -10,7 +10,7 @@
   const box = (b) => { const k = devicePixelRatio; return b && { x: b.x / k, y: b.y / k, w: b.w / k, h: b.h / k }; };
   const http = (url, a, accept) => {
     if (!/^https?:\/\//i.test(url)) throw "Chỉ mở được link http hoặc https";
-    return native("http", { url, referer: a.referer || "", userAgent: a.userAgent || "", accept });
+    return native("http", { url, referer: a.referer || "", userAgent: a.userAgent || "", accept, body: a.body || "" });
   };
   async function text(url, a, accept) {
     const r = await http(url, a, accept);

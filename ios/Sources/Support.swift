@@ -39,6 +39,16 @@ enum Net {
         r.setValue(accept, forHTTPHeaderField: "Accept")
         if !a.string("referer").isEmpty { r.setValue(a.string("referer"), forHTTPHeaderField: "Referer") }
         if !a.string("userAgent").isEmpty { r.setValue(a.string("userAgent"), forHTTPHeaderField: "User-Agent") }
+        if !a.string("body").isEmpty {
+            // Giống lệnh gọi ngầm (AJAX) của trang.
+            r.httpMethod = "POST"
+            r.httpBody = Data(a.string("body").utf8)
+            r.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+            r.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+            if let u = r.url, let scheme = u.scheme, let host = u.host {
+                r.setValue("\(scheme)://\(host)" + (u.port.map { ":\($0)" } ?? ""), forHTTPHeaderField: "Origin")
+            }
+        }
         let (data, res) = try await URLSession.shared.data(for: r)
         guard let http = res as? HTTPURLResponse else { throw AppError("Máy chủ trả lời không đúng") }
         return (data, http)

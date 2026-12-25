@@ -46,6 +46,10 @@ class H(http.server.BaseHTTPRequestHandler):
         if p.startswith("/kho-xem/"):
             b = p.rsplit("/", 1)[0]
             return self.out("<html><body><iframe src='//localhost:" + str(P) + "/kho-player?v=1' allowfullscreen></iframe><h4>Vietsub</h4><div class='sv'>" + "".join(f"<a href='{b}/tap-{k}'>{k}</a>" for k in (1, 2, 3)) + "</div></body></html>", "text/html")
+        # Trang chỉ đưa trình phát ra khi POST /ajax.php.
+        if p == "/ajax-phim": return self.out("<html><body><div class='ds'>" + "".join(f"<div class='video-item'><a title='Phim ajax {i}' href='/video/phim-ajax-{i}/{3234 + i}/'><img src='/poster.jpg?a{i}'></a></div>" for i in range(1, 13)) + "</div></body></html>", "text/html")
+        if p.startswith("/video/"): return self.out("<html><body><div id='video'></div><script src='/js/a.js'></script></body></html>", "text/html")
+        if p.startswith("/embed-ajax/"): return self.out(f"""<script>window.__SRC = [{{"message":"OK","label":"Auto","type":"hls","file":"{os.environ.get('AJAX_FILE', B + '/manifest-s1/03235.vl')}"}}];</script>""", "text/html")
         # HLS đổi đuôi thành .vl, kiểu nội dung cũng khai sai.
         if p == "/vl": return self.out(f"<html><body><script>player.load({{link: '{B}/manifest-s1/03235.vl'}})</script></body></html>", "text/html")
         if p == "/manifest-s1/03235.vl": return self.out(open(os.path.join(DIR, "master.m3u8"), "rb").read(), "application/octet-stream") if ref.startswith((A, B)) else self.out("", "text/plain", 403)
@@ -68,5 +72,10 @@ class H(http.server.BaseHTTPRequestHandler):
         if not os.path.isfile(f): return self.out("", "text/plain", 404)
         ct = {"m3u8": "application/vnd.apple.mpegurl", "ts": "video/mp2t", "vtt": "text/vtt", "jpg": "image/jpeg"}.get(p.rsplit(".", 1)[-1], "application/octet-stream")
         self.out(open(f, "rb").read(), ct)
+    def do_POST(self):
+        form = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+        print("POST", self.path, form, "| ref:", self.headers.get("Referer"), "|", self.headers.get("Content-Type"), self.headers.get("X-Requested-With"), self.headers.get("Origin"), flush=True)
+        ok = self.path == "/ajax.php" and form == "vlxx_server=1&id=3235&server=1" and self.headers.get("X-Requested-With") == "XMLHttpRequest"
+        self.out({"player": f'<iframe src="{A}/embed-ajax/6uX/s1" allowfullscreen="true"></iframe>'} if ok else {"player": ""})
     def log_message(self, *a): pass
 http.server.ThreadingHTTPServer(("", P), H).serve_forever()

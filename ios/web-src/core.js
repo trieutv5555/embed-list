@@ -85,7 +85,7 @@ const Core = (() => {
     const u = toUrl(url);
     if (!web(u) || isAd(url) || u.hostname.endsWith("googlevideo.com")) return null;
     const p = u.pathname.toLowerCase(), ct = type.toLowerCase();
-    if (/mpegurl|dash\+xml/.test(ct) || p.includes(".m3u8") || p.endsWith(".mpd")) return "manifest";
+    if (/mpegurl|dash\+xml/.test(ct) || p.includes(".m3u8") || p.endsWith(".mpd") || p.endsWith(".vl")) return "manifest";
     const ext = p.split("/").pop().match(/\.([^.]*)$/)?.[1] ?? "";
     if (/^(ts|m4s|aac|m4a|vtt|key|jpg|png|gif)$/.test(ext) || /\/seg|\/frag|init\.mp4/.test(p)) return null;
     return /^(mp4|mkv|webm|flv)$/.test(ext) || /^video\/(mp4|webm|x-matroska)$/.test(ct.split(";")[0]) ? "file" : null;

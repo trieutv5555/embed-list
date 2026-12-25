@@ -103,7 +103,7 @@ test("tập: nhiều máy chủ", () => { const g = E(["Vietsub", "Lồng tiến
 test("tập: không nhầm phân trang, năm, sao đánh giá", () => A.deepEqual(E(`<div class="pagination">${rep(`<a href="/x/page/#/">#</a>`)}</div><div class="nam">${rep(`<a href="/nam/201#/">201#</a>`)}</div><div class="rating">${rep(`<a href="/vote?s=#">#</a>`, 5)}</div>`), []));
 
 // ---------- Đi từ trang phim tới luồng ----------
-const net = (pages) => { const log = []; return { log, get: async (u, r) => { log.push([u, r]); if (!(u in pages)) throw new Error("Máy chủ trả về lỗi 404"); return pages[u]; } }; };
+const net = (pages) => { const log = []; return { log, get: async (u, r, b) => { if (b) u += " " + b; log.push([u, r]); if (!(u in pages)) throw new Error("Máy chủ trả về lỗi 404"); return pages[u]; } }; };
 (async () => {
   await test("đi: giới thiệu > xem phim > iframe > iframe", async () => {
     const w = net({ [W]: web(`<a href="/xem/a.html">Xem phim</a>`), "https://phim.test/xem/a.html": web(`<iframe src="https://p1.test/e"></iframe>`), "https://p1.test/e": web(`<iframe src="https://p2.test/v"></iframe>`), "https://p2.test/v": STREAMS["eval packer"] });
@@ -125,6 +125,13 @@ const net = (pages) => { const log = []; return { log, get: async (u, r) => { lo
   await test("đuôi lạ: dán thẳng link .vl", async () => { const r = await Site.resolve(VL, net({ [VL]: HLS }).get); A.equal(r.streams[0].url, VL); });
   await test("đuôi lạ: không phải HLS thì bỏ qua, vẫn vào khung nhúng", async () => { const w = net({ [W]: web(`<script>a={url:"https://x.test/data.bin"}</script><iframe src="https://p.test/v"></iframe>`), "https://x.test/data.bin": "linh tinh", "https://p.test/v": web(`<script>f="${S}"</script>`) }); A.equal((await Site.resolve(W, w.get)).streams[0].url, S); });
   await test("đuôi lạ: có m3u8 thì không tải thử thêm", async () => { const w = net({ [W]: web(`<script>a={file:"${S}",link:"${VL}"}</script>`) }); A.equal((await Site.resolve(W, w.get)).streams[0].url, S); A.equal(w.log.length, 1); });
+  const M = "https://phim.test/video/ten-phim/3235/", EM = "https://play.test/embed/6uX_M1L/s1", AJ = "https://phim.test/ajax.php vlxx_server=1&id=3235&server=1";
+  const REPLY = `{"player":"<iframe src=\\"${EM.replace(/\//g, "\\/")}\\" allowfullscreen=\\"true\\"><\\/iframe>"}`, SRC = `<script>window.__SRC = [{"message":"OK","title":"03235","label":"Auto","type":"hls","file":"${VL}"}];</script>`;
+  for (const [k, u, h] of [["trang không nhắc gì", M, `<div id="video"></div>`], ["có tên trong mã trang", M, `<script>$.post("/ajax.php",{vlxx_server:1})</script>`], ["số phim ở nút máy chủ", "https://phim.test/video/ten-phim", `<li onclick="server(1,3235)">#1</li>`], ["số phim ở khung phát", "https://phim.test/video/ten-phim", `<div id="video" class="x" data-id="3235"></div>`], ["link .html", "https://phim.test/ten-phim-3235.html", ""], ["có khung quảng cáo trước", M, `<iframe src="https://ads.test/a"></iframe><iframe src="https://ads.test/b"></iframe>`]])
+    await test("POST ajax.php: " + k, async () => { const w = net({ [u]: web(h), [AJ]: REPLY, [EM]: SRC, [VL]: HLS }); const r = await Site.resolve(u, w.get); A.equal(r.streams[0]?.url, VL); A.equal(r.page, EM); A.equal(w.log.find((x) => x[0] === AJ)[1], u); A.equal(w.log.find((x) => x[0] === EM)[1], u); });
+  await test("POST ajax.php: máy chủ 1 hỏng thì thử máy chủ 2", async () => { const w = net({ [M]: web(`<script>vlxx_server</script>`), [AJ]: `{"player":""}`, [AJ.replaceAll("server=1", "server=2")]: REPLY, [EM]: SRC, [VL]: HLS }); A.equal((await Site.resolve(M, w.get)).streams[0].url, VL); });
+  await test("POST ajax.php: trang khác trả về trang chủ thì bỏ qua", async () => { const w = net({ [M]: web(""), [AJ]: web(`<iframe src="https://p.test/v"></iframe>`), "https://p.test/v": web(`f="${S}"`) }); A.equal((await Site.resolve(M, w.get)).streams.length, 0); });
+  await test("POST ajax.php: không đụng tới trang đã có luồng hay admin-ajax.php", async () => { const w = net({ [M]: web(`<script>a="/wp-admin/admin-ajax.php";f="${S}"</script>`) }); A.equal((await Site.resolve(M, w.get)).streams[0].url, S); A.equal(w.log.length, 1); });
   await test("tốc độ: trang lớn dưới 3 giây", () => { const t = Date.now(); Site.parseList(page(rep(LISTS["có link thể loại, năm, số tập"], 600)), U); A.ok(Date.now() - t < 3000, `${Date.now() - t} ms`); });
   console.log(`${n - bad}/${n}`); process.exitCode = bad ? 1 : 0;
 })();

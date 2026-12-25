@@ -332,7 +332,26 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
   }
 
   /**
-   * Đi từ trang phim tới link luồng, chỉ bằng GET. `get(url, referer)` trả về nội dung trang.
+   * Trang chỉ đưa trình phát ra khi POST tới /ajax.php (kiểu vlxx_server=1&id=3235&server=1).
+   * `sure`: mã trang có nhắc tới cách này; không thì chỉ thử một lần khi hết cách khác.
+   */
+  function ajaxCalls(html, url) {
+    const base = new URL(url), ids = [], add = (v) => { if (v && !ids.includes(v)) ids.push(v); };
+    const named = /["'`]((?:[^"'`\s<>]*\/)?ajax\.php)["'`?]/i.exec(html.replaceAll("\\/", "/"))?.[1];
+    const sure = !!named || /\b\w+_server\b|\bserver\(\s*\d+\s*,\s*\d+\s*\)/i.test(html);
+    // Số phim: trong link, trong nút chọn máy chủ, ở khung phát, rồi mới tới biến trong mã trang.
+    add(/(?:^|[/_-])0*(\d{2,})(?=\/?$|\.html?$|\/)/.exec(base.pathname.replace(/\/(page|trang)\/\d+/i, ""))?.[1]);
+    add(/\bserver\(\s*\d+\s*,\s*["']?(\d+)/i.exec(html)?.[1]);
+    add(/<[^>]+id\s*=\s*["'](?:video|player)[^>]*?\sdata-id\s*=\s*["'](\d+)/i.exec(html)?.[1]);
+    add(/\b(?:video_?|movie_?|film_?|post_?)id["']?\s*[:=]\s*["']?(\d{2,})/i.exec(html)?.[1]);
+    const to = join(named || "/ajax.php", base), key = /\b(\w+_server)\b/.exec(html)?.[1] ?? "vlxx_server";
+    if (!to || to.origin !== base.origin) return { sure: false, calls: [] };
+    const calls = ids.slice(0, 2).flatMap((id) => [1, 2].map((n) => ({ url: to.href, body: `${key}=${n}&id=${id}&server=${n}` })));
+    return { sure, calls: sure ? calls : calls.slice(0, 1) };
+  }
+
+  /**
+   * Đi từ trang phim tới link luồng. `get(url, referer, body)` trả về nội dung trang, có `body` thì gửi POST.
    * Trả về { episodes } nếu trang có nhiều tập, hoặc { streams, subs, page } khi tìm thấy luồng.
    * `log` nhận từng bước để nút Kiểm tra nguồn hiển thị.
    */
@@ -353,12 +372,30 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
       log(`GET ${u}: ${w.streams.length} luồng, ${w.frames.length} khung nhúng, ${w.episodes.reduce((n, g) => n + g.list.length, 0)} tập`);
       if (wantEps && !found && w.episodes.some((g) => g.list.length > 1)) found = { episodes: w.episodes, here: w.streams.length ? { url: u, streams: w.streams } : null };
       if (found && wantEps) return null;
+      const ajax = ajaxCalls(html, u);
+      if (ajax.sure) { const r = await post(ajax.calls, u, depth); if (r) return r; }
       if (w.streams.length) return { streams: w.streams, page: u };
       for (const m of w.maybe) if (!w.frames.includes(m)) { const r = await visit(m, u, 9); if (r) return r; }
       if (depth >= 3) return null;
       for (const f of w.frames.slice(0, 3)) { const r = await visit(f, u, depth + 1); if (r) return r; if (found) return null; }
       const on = w.watch || w.episodes[0]?.list[0]?.u;
-      return on && on !== u ? visit(on, u, depth + 1) : null;
+      const r = on && on !== u ? await visit(on, u, depth + 1) : null;
+      return r || found || ajax.sure ? r : post(ajax.calls, u, depth);
+    }
+    async function post(calls, u, depth) {
+      for (const c of calls) {
+        let t;
+        try { t = await get(c.url, u, c.body); } catch (e) { log(`POST ${c.url} ${c.body}: ${e.message ?? e}`); continue; }
+        // Trả về cả một trang web nghĩa là địa chỉ này không phải nơi lấy trình phát.
+        if (t.length > 50000 || /<html[\s>]/i.test(t)) { log(`POST ${c.url} ${c.body}: không trả về trình phát`); return null; }
+        const w = parseWatch(t, c.url);
+        log(`POST ${c.url} ${c.body}: ${w.streams.length} luồng, ${w.frames.length} khung nhúng`);
+        w.subs.forEach((s) => subs.add(s));
+        if (w.streams.length) return { streams: w.streams, page: u };
+        left = Math.max(left, 3);
+        for (const f of [...w.maybe, ...w.frames].slice(0, 2)) { const r = await visit(f, u, Math.min(depth + 1, 3)); if (r) return r; }
+      }
+      return null;
     }
     const r = await visit(url, "", 0);
     if (found) return { ...found, subs: [...subs] };

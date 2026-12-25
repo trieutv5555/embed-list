@@ -148,11 +148,25 @@ async fn export_file(app: AppHandle, items: Vec<Entry>) -> Res<bool> {
 // ---------- API phim ----------
 
 async fn request(url: Url, user_agent: &str, referer: &str, accept: &str) -> Res<reqwest::Response> {
+    request_with(url, user_agent, referer, accept, None).await
+}
+
+/// Có `form` thì gửi POST giống lệnh gọi ngầm (AJAX) của trang.
+async fn request_with(url: Url, user_agent: &str, referer: &str, accept: &str, form: Option<String>) -> Res<reqwest::Response> {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     let client = CLIENT.get_or_init(|| {
-        reqwest::Client::builder().timeout(Duration::from_secs(20)).build().unwrap_or_default()
+        reqwest::Client::builder().timeout(Duration::from_secs(20)).cookie_store(true).build().unwrap_or_default()
     });
-    let mut req = client.get(url).header("User-Agent", user_agent).header("Accept", accept);
+    let mut req = match form {
+        Some(body) => {
+            let origin = url.origin().ascii_serialization();
+            client.post(url).header("Origin", origin).header("X-Requested-With", "XMLHttpRequest")
+                .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8").body(body)
+        }
+        None => client.get(url),
+    }
+    .header("User-Agent", user_agent)
+    .header("Accept", accept);
     if !referer.is_empty() {
         req = req.header("Referer", referer);
     }
@@ -184,7 +198,10 @@ async fn disguised_hls(s: &Stream) -> bool {
 }
 
 async fn download(url: Url, user_agent: &str, referer: &str, accept: &str, max: usize) -> Res<Vec<u8>> {
-    let mut res = request(url, user_agent, referer, accept).await?;
+    body(request(url, user_agent, referer, accept).await?, max).await
+}
+
+async fn body(mut res: reqwest::Response, max: usize) -> Res<Vec<u8>> {
     if !res.status().is_success() {
         return Err(format!("Máy chủ trả về lỗi {}", res.status().as_u16()));
     }
@@ -200,9 +217,10 @@ async fn download(url: Url, user_agent: &str, referer: &str, accept: &str, max: 
 
 /// Tải JSON của API hoặc HTML của trang phim, giao diện tự phân biệt.
 #[tauri::command]
-async fn fetch_text(url: String, referer: String, user_agent: String) -> Res<String> {
+async fn fetch_text(url: String, referer: String, user_agent: String, body: Option<String>) -> Res<String> {
     let accept = "application/json,text/html;q=0.9,*/*;q=0.8";
-    let b = download(http_url(&url)?, &user_agent, &referer, accept, 20 << 20).await?;
+    let res = request_with(http_url(&url)?, &user_agent, &referer, accept, body.filter(|b| !b.is_empty())).await?;
+    let b = self::body(res, 20 << 20).await?;
     Ok(String::from_utf8_lossy(&b).into_owned())
 }
 

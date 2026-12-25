@@ -46,7 +46,7 @@ pub fn classify(url: &str, content_type: &str) -> Option<Kind> {
     }
     let ct = content_type.to_ascii_lowercase();
     let path = u.path().to_ascii_lowercase();
-    if ct.contains("mpegurl") || ct.contains("dash+xml") || path.contains(".m3u8") || path.ends_with(".mpd") {
+    if ct.contains("mpegurl") || ct.contains("dash+xml") || path.contains(".m3u8") || path.ends_with(".mpd") || path.ends_with(".vl") {
         return Some(Kind::Manifest);
     }
     let ext = path.rsplit('/').next().and_then(|f| f.rsplit_once('.')).map_or("", |x| x.1);

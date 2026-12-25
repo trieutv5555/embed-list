@@ -243,8 +243,8 @@ let feed = { list: [], at: 0, page: 0, pages: 0, total: 0, busy: false, end: tru
 const source = () => settings.sources.find((s) => s.id === settings.source);
 const srcHead = () => ({ referer: source()?.referer || (feed.html ? originOf(source().list) : ""), userAgent: source()?.user_agent || browserUA });
 const getPage = async (url) => MovieApi.read(await invoke("fetch_text", { url, ...srcHead() }));
-/** GET cho nguồn trang web. Referer là trang dẫn tới nó, trừ khi người dùng đặt Referer riêng. */
-const siteGet = (own, ua, start) => (url, referer) => invoke("fetch_text", { url, referer: own || (referer ? pageReferer(referer, url) : originOf(start)), userAgent: ua || browserUA });
+/** Tải trang cho nguồn trang web, có `body` thì gửi POST. Referer là trang dẫn tới nó, trừ khi người dùng đặt Referer riêng. */
+const siteGet = (own, ua, start) => (url, referer, body) => invoke("fetch_text", { url, body, referer: own || (referer ? pageReferer(referer, url) : originOf(start)), userAgent: ua || browserUA });
 /** Như trình duyệt: khác tên miền thì chỉ gửi phần gốc. */
 const pageReferer = (from, to) => (originOf(from) === originOf(to) ? from : originOf(from));
 
