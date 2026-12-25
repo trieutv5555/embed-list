@@ -154,6 +154,7 @@ mod tests {
         let (_b, b, old) = setup("bad");
         // Chạy từ thư mục tạm, hoặc không ghi được: giữ chỗ cũ, không động vào dữ liệu.
         std::fs::write(b.join("file"), b"").unwrap();
+        std::fs::create_dir_all(b.join("p")).unwrap();
         for d in [open(Some(&b.join("p")), &b, &old), open(Some(&b.join("file")), Path::new(NO), &old), open(None, &b, &old)] {
             assert_eq!(d.library, old.roaming);
             assert!(d.webview.is_none() && old.roaming.join("library.json").exists() && old.local.join("EBWebView").exists());
