@@ -11,7 +11,7 @@
         android:banner="@drawable/banner"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Embed List Beta"
+        android:label="${appName}"
         android:largeHeap="true"
         android:theme="@style/App"
         android:usesCleartextTraffic="true">

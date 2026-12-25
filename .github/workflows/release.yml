@@ -14,6 +14,7 @@ jobs:
     outputs:
       win: ${{ steps.f.outputs.win }}
       ios: ${{ steps.f.outputs.ios }}
+      android: ${{ steps.f.outputs.android }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -27,6 +28,7 @@ jobs:
           last() { gh api "repos/$GH_REPO/actions/workflows/$1/runs?branch=main&status=success&head_sha=$GITHUB_SHA&per_page=1" -q '.workflow_runs[0].id // ""'; }
           echo "win=$(last build.yml)" >> "$GITHUB_OUTPUT"
           echo "ios=$(last ios.yml)" >> "$GITHUB_OUTPUT"
+          echo "android=$(last android.yml)" >> "$GITHUB_OUTPUT"
 
   windows:
     needs: find
@@ -42,8 +44,17 @@ jobs:
       contents: read
     uses: ./.github/workflows/ios.yml
 
+  android:
+    needs: find
+    if: needs.find.outputs.android == ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android.yml
+    secrets:
+      ANDROID_SIGNING: ${{ secrets.ANDROID_SIGNING }}
+
   release:
-    needs: [find, windows, ios]
+    needs: [find, windows, ios, android]
     if: ${{ !cancelled() && needs.find.result == 'success' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     env:
@@ -54,10 +65,12 @@ jobs:
         run: |
           gh run download "${WIN:-$GITHUB_RUN_ID}" -n EmbedList -D files
           gh run download "${IOS:-$GITHUB_RUN_ID}" -n EmbedList-iOS -D files
+          gh run download "${ANDROID:-$GITHUB_RUN_ID}" -n EmbedList-Android -D files
           find files -type f -exec ls -la {} +
         env:
           WIN: ${{ needs.find.outputs.win }}
           IOS: ${{ needs.find.outputs.ios }}
+          ANDROID: ${{ needs.find.outputs.android }}
 
       - name: Tạo release
         run: |
@@ -67,6 +80,9 @@ jobs:
             '- `EmbedList-setup.exe`: bộ cài' \
             '- `EmbedList-portable.zip`: giải nén là chạy' \
             '' 'Cả hai đã kèm mpv.' '' \
+            '**Điện thoại và tivi Android (6.0 trở lên)**' \
+            '- `EmbedList-Android.apk`: một file dùng cho cả hai' \
+            '' \
             '**iPhone, iPad (iOS 15 trở lên)**' \
             '- `EmbedList.ipa`: chưa ký, cài bằng Sideloadly hoặc AltStore' \
             '' "Build từ commit ${GITHUB_SHA:0:7}." > notes.md

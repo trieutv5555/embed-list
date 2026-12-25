@@ -3,6 +3,8 @@ plugins { id 'com.android.application' }
 // Số phiên bản lấy chung với bản Windows.
 def ver = new groovy.json.JsonSlurper().parse(file('../../src-tauri/tauri.conf.json')).version
 def (a, b, c) = ver.tokenize('.')*.toInteger()
+// GitHub đặt biến này khi build từ main; không có thì ra bản Beta, cài song song với bản chính thức.
+def keyFile = System.getenv('KEY_FILE')
 
 android {
     namespace 'vn.embedlist'
@@ -16,11 +18,17 @@ android {
     }
     signingConfigs {
         // Khoá thử nghiệm nằm công khai trong kho mã, chỉ dùng cho bản Beta.
+        if (keyFile) main { storeFile file(keyFile); storePassword System.getenv('KEY_PASS'); keyAlias 'embedlist'; keyPassword System.getenv('KEY_PASS') }
         beta { storeFile file('../beta.keystore'); storePassword 'embedlist'; keyAlias 'beta'; keyPassword 'embedlist' }
     }
     buildTypes {
-        release { applicationIdSuffix '.beta'; signingConfig signingConfigs.beta; minifyEnabled false }
-        debug { applicationIdSuffix '.debug' }
+        release {
+            minifyEnabled false
+            if (keyFile) signingConfig signingConfigs.main
+            else { applicationIdSuffix '.beta'; signingConfig signingConfigs.beta }
+            manifestPlaceholders = [appName: keyFile ? 'Embed List' : 'Embed List Beta']
+        }
+        debug { applicationIdSuffix '.debug'; manifestPlaceholders = [appName: 'Embed List Debug'] }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
     lint { checkReleaseBuilds false }

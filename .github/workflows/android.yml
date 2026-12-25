@@ -1,5 +1,5 @@
 # Một APK cho điện thoại và tivi Android.
-# Bấm chạy tay, hoặc trên nhánh android: commit có chữ [build] thì build và chạy thử.
+# Build từ main ra bản chính thức, nhánh khác ra bản Beta. Không tự chạy khi đẩy mã.
 name: Build Android
 
 on:
@@ -10,18 +10,15 @@ on:
         type: boolean
         default: false
   workflow_call:
-  push:
-    branches: [android]
+    secrets:
+      ANDROID_SIGNING:
+        required: false
 
 permissions:
   contents: read
 
-env:
-  TEST: ${{ inputs.test || github.event_name == 'push' }}
-
 jobs:
   android:
-    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[build]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,24 +29,39 @@ jobs:
       - run: npm install --no-save @babel/core @babel/preset-env qrcode-generator
       - name: Thử phần lõi
         run: sh tests/android/core.sh
+      - name: Lấy khoá ký
+        if: github.ref == 'refs/heads/main'
+        env:
+          SIGN: ${{ secrets.ANDROID_SIGNING }}
+        run: |
+          SIGN=$(printf %s "$SIGN" | tr -d '[:space:]')
+          [ -n "$SIGN" ] || { echo "::error::Chưa có khoá ký. Vào Settings > Secrets and variables > Actions, thêm ANDROID_SIGNING."; exit 1; }
+          P=${SIGN%%:*}; echo "::add-mask::$P"
+          printf %s "${SIGN#*:}" | base64 -d > "$RUNNER_TEMP/key.p12" || true
+          keytool -list -keystore "$RUNNER_TEMP/key.p12" -storepass "$P" >/dev/null || { echo "::error::ANDROID_SIGNING bị dán thiếu hoặc sai."; exit 1; }
+          echo "KEY_FILE=$RUNNER_TEMP/key.p12" >> "$GITHUB_ENV"; echo "KEY_PASS=$P" >> "$GITHUB_ENV"
       - name: Build
         run: |
           node android/prepare.mjs
           gradle -p android --no-daemon -q assembleRelease
-          mkdir dist && cp android/app/build/outputs/apk/release/app-release.apk dist/EmbedList-Beta.apk && ls -la dist
+          if [ -n "$KEY_FILE" ]; then F=dist/EmbedList-Android.apk; else F=dist/EmbedList-Beta.apk; fi
+          mkdir dist && cp android/app/build/outputs/apk/release/app-release.apk $F && ls -la dist
+          # Ký nhầm khoá thì máy người dùng không cập nhật được, nên phải khớp đúng dấu vân tay.
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs $F | tee certs
+          if [ -n "$KEY_FILE" ]; then grep -qi db578dca3f58ef168cdff88438eba9134407b30e6206ff4402045384234f588c certs; fi
       - uses: actions/upload-artifact@v4
         with: { name: EmbedList-Android, path: dist, if-no-files-found: error }
       - name: Bản chạy thử
-        if: env.TEST == 'true'
+        if: inputs.test
         run: |
           TV_TEST=1 node android/prepare.mjs
           gradle -p android --no-daemon -q assembleDebug
       - uses: actions/upload-artifact@v4
-        if: env.TEST == 'true'
+        if: inputs.test
         with: { name: debug, path: android/app/build/outputs/apk/debug/app-debug.apk, retention-days: 3 }
 
   test:
-    if: inputs.test || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build]'))
+    if: inputs.test
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 30

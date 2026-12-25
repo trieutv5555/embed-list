@@ -14,6 +14,6 @@ node android/prepare.mjs
 gradle -p android assembleRelease
 ```
 
-Trên nhánh `android`, commit có chữ `[build]` thì GitHub tự build và chạy thử trên ba máy ảo. Thử riêng phần lõi: `sh tests/android/core.sh`.
+Trong tab **Actions**, chạy **Build Android**; tích ô chạy thử thì có thêm ba máy ảo. Thử riêng phần lõi: `sh tests/android/core.sh`.
 
-`beta.keystore` là khoá thử nghiệm công khai, chỉ ký bản Beta. Bản chính thức phải dùng khoá riêng cất trong GitHub Secrets.
+Build từ `main` ra bản chính thức, ký bằng khoá riêng trong secret `ANDROID_SIGNING`. Nhánh khác ra bản Beta, ký bằng `beta.keystore` công khai.

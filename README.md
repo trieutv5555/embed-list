@@ -44,7 +44,7 @@ App tìm link `.vtt`, `.srt`, `.ass` trong mã trang embed (ví dụ `const subt
 - `EmbedList-setup.exe`: bản cài đặt
 - `EmbedList-portable.zip`: giải nén là chạy
 
-Muốn đăng lên trang Releases thì chạy workflow **Phát hành**. Commit đó đã build rồi thì nó gắn file luôn, chưa có thì tự build Windows và iOS trước. Nhớ tăng số phiên bản trong `tauri.conf.json`, `Cargo.toml` và `ios/project.yml`.
+Muốn đăng lên trang Releases thì chạy workflow **Phát hành**. Commit đó đã build rồi thì nó gắn file luôn, chưa có thì tự build Windows và iOS trước. Bản Android cần secret `ANDROID_SIGNING`, xem [android/README.md](android/README.md). Nhớ tăng số phiên bản trong `tauri.conf.json`, `Cargo.toml` và `ios/project.yml`.
 
 ## Bản iOS (iPhone, iPad từ iOS 15)
 
