@@ -46,6 +46,12 @@ class H(http.server.BaseHTTPRequestHandler):
         if p.startswith("/kho-xem/"):
             b = p.rsplit("/", 1)[0]
             return self.out("<html><body><iframe src='//localhost:" + str(P) + "/kho-player?v=1' allowfullscreen></iframe><h4>Vietsub</h4><div class='sv'>" + "".join(f"<a href='{b}/tap-{k}'>{k}</a>" for k in (1, 2, 3)) + "</div></body></html>", "text/html")
+        # Video giấu sau ảnh BMP giả 58 byte, danh sách phát đổi đuôi.
+        if p == "/bmp.vl": return self.out("#EXTM3U\n#EXT-X-TARGETDURATION:9\n#EXT-X-MEDIA-SEQUENCE:0\n" + "".join(f"#EXTINF:4.0,\n{B}/bmp-seg/{i}\n" for i in range(3)) + "#EXT-X-ENDLIST\n", "application/octet-stream")
+        if p.startswith("/bmp-seg/"): return self.out(b"BM:" + bytes(55) + open(os.path.join(DIR, f"v0_{os.path.basename(p)}.ts"), "rb").read(), "image/bmp")
+        # Trang ngầm: luồng không đuôi, gọi bằng fetch sau khi bấm vào giữa khung.
+        if p == "/bam-play": return self.out("<html><body style='margin:0'><div style='height:100vh;background:#234' onclick=\"fetch('/api-luong/abc')\">Bấm để xem</div></body></html>", "text/html")
+        if p == "/api-luong/abc": return self.out(open(os.path.join(DIR, "master.m3u8"), "rb").read().replace(b"v0.m3u8", b"/hls/v0.m3u8").replace(b"v1.m3u8", b"/hls/v1.m3u8"), "text/plain")
         # Trang chỉ đưa trình phát ra khi POST /ajax.php.
         if p == "/ajax-phim": return self.out("<html><body><div class='ds'>" + "".join(f"<div class='video-item'><a title='Phim ajax {i}' href='/video/phim-ajax-{i}/{3234 + i}/'><img src='/poster.jpg?a{i}'></a></div>" for i in range(1, 13)) + "</div></body></html>", "text/html")
         if p.startswith("/video/"): return self.out("<html><body><div id='video'></div><script src='/js/a.js'></script></body></html>", "text/html")

@@ -1,0 +1,15 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gửi sang tivi</title>
+<style>:root{color-scheme:dark}body{margin:0 auto;max-width:640px;padding:20px;background:#14171a;color:#e4e7ea;font:16px/1.5 "Segoe UI",system-ui,sans-serif}h1{font-size:22px}label{display:block;margin:14px 0 6px}input,textarea,button{font:inherit;color:inherit;width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #39414a;background:#22272c}textarea{height:200px;font-family:Consolas,monospace;font-size:14px}label.c{display:flex;gap:8px;align-items:center}label.c input{width:auto}button{margin-top:16px;background:#3fb39a;color:#08211b;font-weight:600;border:0}p{color:#97a1aa}#m{min-height:24px;color:#8fe0cd}</style></head><body>
+<h1>Gửi sang Embed List trên tivi</h1>
+<label>Mã PIN đang hiện trên tivi<input id="pin" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+<label>Dán link hoặc nội dung M3U, mỗi dòng một link<textarea id="t" spellcheck="false"></textarea></label>
+<label class="c"><input type="checkbox" id="s" checked> Đây là nguồn phim (API hoặc trang danh sách phim)</label>
+<label>Hoặc chọn file: <code>library.json</code> của bản Windows, <code>.m3u</code>, <code>.txt</code><input type="file" id="f" accept=".json,.m3u,.m3u8,.txt"></label>
+<p>File của bản Windows nằm ở <code>%APPDATA%\vn.embedlist.app\library.json</code>. File này chứa cả nguồn lẫn danh sách.</p>
+<button id="go">Gửi</button><p id="m"></p>
+<script>
+var $=function(i){return document.getElementById(i)};
+if(/^#\d{6}$/.test(location.hash)){$("pin").value=location.hash.slice(1);$("t").focus()}
+$("f").onchange=function(){var r=new FileReader();r.onload=function(){$("t").value=r.result;$("s").checked=false};if(this.files[0])r.readAsText(this.files[0])};
+$("go").onclick=function(){var x=new XMLHttpRequest();x.open("POST","/send");x.onload=function(){$("m").textContent=x.responseText};x.onerror=function(){$("m").textContent="Không kết nối được với tivi"};x.send(JSON.stringify({pin:$("pin").value.trim(),text:$("t").value,as:$("s").checked?"sources":"auto"}))};
+</script></body></html>

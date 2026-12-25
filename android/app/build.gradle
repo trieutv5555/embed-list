@@ -1,0 +1,37 @@
+plugins { id 'com.android.application' }
+
+// Số phiên bản lấy chung với bản Windows.
+def ver = new groovy.json.JsonSlurper().parse(file('../../src-tauri/tauri.conf.json')).version
+def (a, b, c) = ver.tokenize('.')*.toInteger()
+
+android {
+    namespace 'vn.embedlist'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'vn.embedlist.app'
+        minSdk 23
+        targetSdk 34
+        versionCode a * 10000 + b * 100 + c
+        versionName ver
+    }
+    signingConfigs {
+        // Khoá thử nghiệm nằm công khai trong kho mã, chỉ dùng cho bản Beta.
+        beta { storeFile file('../beta.keystore'); storePassword 'embedlist'; keyAlias 'beta'; keyPassword 'embedlist' }
+    }
+    buildTypes {
+        release { applicationIdSuffix '.beta'; signingConfig signingConfigs.beta; minifyEnabled false }
+        debug { applicationIdSuffix '.debug' }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+    lint { checkReleaseBuilds false }
+    packaging { resources { excludes += ['META-INF/*.version', 'META-INF/**/LICENSE*'] } }
+}
+
+dependencies {
+    def media3 = '1.8.0'
+    implementation "androidx.media3:media3-exoplayer:$media3"
+    implementation "androidx.media3:media3-exoplayer-hls:$media3"
+    implementation "androidx.media3:media3-exoplayer-dash:$media3"
+    implementation "androidx.media3:media3-ui:$media3"
+    implementation 'androidx.webkit:webkit:1.12.1'
+}

@@ -1,0 +1,5 @@
+/* Video của ExoPlayer nằm dưới lớp giao diện, nên khi xem thì nền phải trong suốt. */
+html.android{background:transparent}
+html.android body.watch{background:transparent!important}
+html.android #video{background:none}
+html.android *{font-family:sans-serif}

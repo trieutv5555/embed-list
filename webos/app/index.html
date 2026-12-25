@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Embed List</title>
+</head>
+<body style="margin:0;background:#0b5a7a">
+<!-- Màn đầu không phụ thuộc file nào khác, nền xanh để phân biệt với màn hình đen của tivi. -->
+<div id="boot" style="position:absolute;top:0;left:0;width:1720px;height:880px;padding:100px;background:#0b5a7a;color:#fff;font:36px/1.5 sans-serif;white-space:pre-wrap;word-wrap:break-word;z-index:99">Embed List đang khởi động…</div>
+<div id="cue"></div>
+<div id="app"></div>
+<div id="player" hidden>
+  <div id="ptop"><b id="ptitle"></b><span id="pnote"></span></div>
+  <div id="info" hidden></div>
+  <div id="pmid"></div>
+  <div id="pbar">
+    <div id="ptime"><span id="now">0:00</span><div id="track"><i id="fill"></i></div><span id="total">0:00</span></div>
+    <div id="pbtn"></div>
+  </div>
+</div>
+<div id="web" hidden></div>
+<div id="toast"></div>
+<script>
+// ES5 để chạy được cả trên tivi quá cũ. Nạp từng phần, có vẽ lại màn hình ở giữa: hỏng hay treo ở đâu thì chữ dừng ở đó.
+window.boot = (function () {
+  var box = document.getElementById("boot"), done = false, failed = false, errors = [], step = "";
+  var chrome = Number((/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] || 0), old = chrome > 0 && chrome < 53;
+  function show(t) { box.style.display = "block"; box.textContent = "Embed List 0.8.1\n\n" + t + "\n\nChromium " + (chrome || "?") + "\n" + navigator.userAgent; }
+  function fail(e) { errors.push(e); if (!done) { failed = true; show("App không khởi động được ở bước: " + step + "\nChụp màn hình này gửi lại giúp mình.\n\n" + errors.join("\n")); } }
+  window.onerror = function (m, f, l, c) { fail(m + " (" + String(f).split("/").pop() + ":" + l + ":" + c + ")"); };
+  function script(src) { return function (next) { var s = document.createElement("script"); s.onload = next; s.onerror = function () { fail("Không đọc được " + src); }; s.src = src; document.body.appendChild(s); }; }
+  var steps = [
+    ["kiểu hiển thị", function (next) { var l = document.createElement("link"); l.rel = "stylesheet"; l.onload = next; l.onerror = function () { fail("Không đọc được tv.css"); }; l.href = "tv.css"; document.head.appendChild(l); }],
+    ["trình phát", function (next) { var v = window.NativeTV ? NativeTV.video : document.createElement("video"); v.id = "video"; document.body.insertBefore(v, box.nextSibling); next(); }],
+    ["phần bổ sung", script("polyfill.js")], ["đọc nguồn", script("api.js")], ["đọc trang web", script("site.js")], ["phụ đề", script("core.js")],
+    ["trình phát dự phòng", script("hls.js")], ["mã QR", script("qr.js")], ["giao diện", script("tv.js")]
+  ];
+  function run(n) {
+    if (failed || n >= steps.length) return;
+    step = (n + 1) + "/" + steps.length + " " + steps[n][0];
+    show("Đang khởi động " + step + "…");
+    setTimeout(function () { steps[n][1](function () { run(n + 1); }); }, 40);
+  }
+  if (old) show("Tivi này chạy webOS 3 trở xuống nên không dùng được app (cần webOS 4 trở lên).\nChụp màn hình này gửi lại giúp mình.");
+  else setTimeout(function () { run(0); }, 200);
+  return { errors: errors, chrome: chrome, ready: function () { done = true; box.style.display = "none"; document.body.style.background = "#14171a"; } };
+})();
+</script>
+</body>
+</html>

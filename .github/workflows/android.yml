@@ -1,0 +1,75 @@
+# Một APK cho điện thoại và tivi Android. Không tự chạy khi đẩy mã.
+name: Build Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Chạy thử trên máy ảo
+        type: boolean
+        default: false
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.14.3 }
+      - run: npm install --no-save @babel/core @babel/preset-env qrcode-generator
+      - name: Thử phần lõi
+        run: sh tests/android/core.sh
+      - name: Build
+        run: |
+          node android/prepare.mjs
+          gradle -p android --no-daemon -q assembleRelease
+          mkdir dist && cp android/app/build/outputs/apk/release/app-release.apk dist/EmbedList-Beta.apk && ls -la dist
+      - uses: actions/upload-artifact@v4
+        with: { name: EmbedList-Android, path: dist, if-no-files-found: error }
+      - name: Bản chạy thử
+        if: inputs.test
+        run: |
+          TV_TEST=1 node android/prepare.mjs
+          gradle -p android --no-daemon -q assembleDebug
+      - uses: actions/upload-artifact@v4
+        if: inputs.test
+        with: { name: debug, path: android/app/build/outputs/apk/debug/app-debug.apk, retention-days: 3 }
+
+  test:
+    if: inputs.test
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Điện thoại Android 14, kind: phone, api: 34, target: google_apis, arch: x86_64, profile: pixel_6 }
+          - { name: Điện thoại Android 8, kind: phone, api: 26, target: google_apis, arch: x86, profile: Nexus 5 }
+          - { name: Tivi Android 11, kind: tv, api: 30, target: android-tv, arch: x86, profile: tv_1080p }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: debug, path: apk }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q >/dev/null; sudo apt-get install -y -q ffmpeg imagemagick >/dev/null
+          bash tests/smoke/media.sh
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          ram-size: 3072M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tests/android/run.sh ${{ matrix.kind }} apk/app-debug.apk
