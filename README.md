@@ -106,6 +106,11 @@ Khi danh sách đang được chọn, ↑ ↓ dùng để di chuyển và Enter 
 
 ## Dữ liệu
 
-Danh sách nằm ở `%APPDATA%\vn.embedlist.app\library.json`, bản lưu trước đó ở `library.bak`.
+Mọi thứ nằm trong thư mục `data` cạnh file chạy: bản cài là `%LOCALAPPDATA%\Embed List\data`, bản portable là ngay trong thư mục đã giải nén. Danh sách và nguồn ở `library.json`, bản lưu trước đó ở `library.bak`.
+
+- Cập nhật bản portable: giải nén đè lên thư mục cũ, hoặc chép thư mục `data` sang bản mới.
+- Gỡ bản cài: dữ liệu được giữ lại, trừ khi tích ô xoá dữ liệu lúc gỡ.
+- Dữ liệu của bản 0.7.3 trở về trước ở `%APPDATA%\vn.embedlist.app` được chuyển sang ở lần mở đầu tiên. File cũ đổi tên thành `library.moved.json`.
+- Không ghi được vào thư mục cạnh file chạy thì app dùng lại `%APPDATA%` như trước.
 
 mpv là phần mềm riêng, có giấy phép riêng: <https://mpv.io>.

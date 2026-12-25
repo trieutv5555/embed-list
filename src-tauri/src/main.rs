@@ -2,6 +2,7 @@
 
 #[cfg(windows)]
 mod capture;
+mod data;
 mod mpv;
 mod playlist;
 mod poster;
@@ -61,8 +62,8 @@ fn notify(app: &AppHandle, event: &str, payload: Value) {
 // ---------- Danh sách ----------
 
 fn library_path(app: &AppHandle) -> Res<PathBuf> {
-    let d = app.path().app_data_dir().map_err(err)?;
-    std::fs::create_dir_all(&d).map_err(err)?;
+    let d = &app.state::<data::Dirs>().library;
+    std::fs::create_dir_all(d).map_err(err)?;
     Ok(d.join("library.json"))
 }
 
@@ -77,7 +78,7 @@ fn load_library(app: AppHandle) -> Res<Option<Value>> {
     let read = |p: &Path| std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok());
     let own = read(&p).or_else(|| read(&p.with_extension("bak")));
     // Bản thử mở lần đầu: chép danh sách và nguồn từ bản chính, chỉ đọc chứ không ghi vào đó.
-    let main = || p.parent()?.parent().map(|d| d.join("vn.embedlist.app").join("library.json"));
+    let main = || app.path().data_dir().ok().map(|d| d.join("vn.embedlist.app").join("library.json"));
     Ok(own.or_else(|| if is_beta(&app) { main().and_then(|m| read(&m)) } else { None }))
 }
 
@@ -240,7 +241,7 @@ async fn poster(app: AppHandle, url: String, w: u32, h: u32, referer: String, us
     let link = http_url(&url)?;
     let mut key = std::hash::DefaultHasher::new();
     std::hash::Hash::hash(&(&url, w, h), &mut key);
-    let dir = app.path().app_cache_dir().map_err(err)?.join("posters");
+    let dir = app.state::<data::Dirs>().posters.clone();
     let file = dir.join(format!("{:016x}", std::hash::Hasher::finish(&key)));
     let size = (w * h * 4) as usize;
     if let Some(b) = std::fs::read(&file).ok().filter(|b| b.len() == size) {
@@ -310,7 +311,7 @@ async fn embed_open(
 
     let label = format!("embed-{}", st.embed_id.fetch_add(1, Ordering::Relaxed));
     let mut builder = WebviewBuilder::new(label, WebviewUrl::External(first))
-        .data_directory(app.path().app_local_data_dir().map_err(err)?.join("embed-profile"))
+        .data_directory(app.state::<data::Dirs>().embed.clone())
         .focused(!hidden)
         .initialization_script_for_all_frames(include_str!("autoplay.js"))
         .on_new_window(|_, _| NewWindowResponse::Deny)
@@ -519,14 +520,25 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(App::default())
         .setup(|app| {
+            let path = app.path();
+            let old = data::Old { roaming: path.app_data_dir()?, local: path.app_local_data_dir()?, cache: path.app_cache_dir()? };
+            let exe = std::env::current_exe().ok();
+            // Phải chuyển dữ liệu trước khi mở cửa sổ, lúc WebView2 chưa giữ file nào.
+            let dirs = data::open(exe.as_deref().and_then(Path::parent), &std::env::temp_dir(), &old);
+            let conf = app.config().app.windows.first().ok_or("thiếu cấu hình cửa sổ")?.clone();
+            let mut win = tauri::WebviewWindowBuilder::from_config(app.handle(), &conf)?;
+            if let Some(d) = &dirs.webview {
+                win = win.data_directory(d.clone());
+            }
+            let posters = dirs.posters.clone();
+            app.manage(dirs);
+            win.build()?;
             if is_beta(app.handle()) {
                 if let Some(w) = app.get_window("main") {
                     let _ = w.set_title("Embed List Beta");
                 }
             }
-            if let Ok(d) = app.path().app_cache_dir() {
-                std::thread::spawn(move || poster::prune(&d.join("posters")));
-            }
+            std::thread::spawn(move || poster::prune(&posters));
             #[cfg(windows)]
             {
                 let h = app.handle().clone();
