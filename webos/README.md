@@ -33,3 +33,4 @@ Dev Mode có thời hạn, cần gia hạn trong app Developer Mode. Hết hạn
 | CH+, CH- | Tập sau, tập trước | Lên, xuống một trang |
 | Đỏ | | Xoá mục (Đang xem, Danh sách) |
 | Xanh dương | | Làm mới kho phim |
+| Xanh lá | Hiện thông số kỹ thuật | |

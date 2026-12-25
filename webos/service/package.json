@@ -1,1 +1,1 @@
-{ "name": "vn.embedlist.tv.service", "version": "0.7.1", "description": "Embed List relay", "main": "service.js" }
+{ "name": "vn.embedlist.tv.service", "version": "0.7.2", "description": "Embed List relay", "main": "service.js" }

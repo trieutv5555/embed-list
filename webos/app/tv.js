@@ -32,7 +32,7 @@ const keyOf = (i) => i.key || i.url;
 const siteOf = (s) => (s ? host(s.list) : "");
 
 // ---------- Dịch vụ nền ----------
-let base = "";
+let base = "", nodeVersion = "";
 /** Khởi động dịch vụ và giữ đăng ký để TV không tắt nó. */
 const service = new Promise((ok, no) => {
   const Bridge = window.PalmServiceBridge || window.WebOSServiceBridge;
@@ -41,7 +41,7 @@ const service = new Promise((ok, no) => {
   b.onservicecallback = (m) => {
     const r = JSON.parse(m);
     if (!r.port) return no(new Error(r.errorText || "Dịch vụ nền không chạy"));
-    base = `http://127.0.0.1:${r.port}/${r.token}`; ok(base);
+    base = `http://127.0.0.1:${r.port}/${r.token}`; nodeVersion = r.node || "bản cũ"; ok(base);
   };
   b.call("luna://vn.embedlist.tv.service/start", JSON.stringify({ subscribe: true }));
   setTimeout(() => no(new Error("Dịch vụ nền không trả lời")), 15000);
@@ -272,7 +272,8 @@ function home() {
     const rows = [["Nhập từ điện thoại hoặc máy tính", "Dễ nhất, khỏi gõ link bằng remote", () => open(lanScreen())], ["Thêm nguồn phim", "Gõ link API hoặc trang danh sách phim", () => open(sourceScreen(null))],
       ...data.sources.map((x) => ["Sửa nguồn: " + x.name, host(x.list), () => open(sourceScreen(x))]),
       ["Tự phát tập kế tiếp", data.next ? "Đang bật" : "Đang tắt", () => { data.next = !data.next; save(); s.grab = true; build(); }],
-      ["Xoá danh sách phim đã lưu tạm", "Tải lại từ nguồn ở lần mở sau", () => { for (const x of Object.keys(localStorage)) if (x.startsWith("list:")) localStorage.removeItem(x); feed = null; toast("Đã xoá"); }]];
+      ["Xoá danh sách phim đã lưu tạm", "Tải lại từ nguồn ở lần mở sau", () => { for (const x of Object.keys(localStorage)) if (x.startsWith("list:")) localStorage.removeItem(x); feed = null; toast("Đã xoá"); }],
+      ["Thông tin để báo lỗi", "Chụp màn hình này khi app trục trặc", () => open(aboutScreen())]];
     show(grid({ cols: 1, w: 1744, h: 104, count: () => rows.length, draw: (n) => { const e = el("div", "line", rows[n][0]); e.append(el("small", "", rows[n][1])); return e; }, pick: (n) => { rows[n][2](); } }));
     foot.textContent = base ? "" : "Đang khởi động dịch vụ nền…";
     service.catch((e) => { foot.textContent = e.message; });
@@ -440,6 +441,13 @@ function importText(text, as) {
   if (s || n) { save(); feed = null; }
   return s || n ? `Đã thêm ${[s && s + " nguồn", n && n + " mục"].filter(Boolean).join(", ")}` : "Không có gì mới để thêm";
 }
+function aboutScreen() {
+  const root = el("div", "page"), p = el("p");
+  const draw = (state) => { p.textContent = `Embed List 0.7.2\nChromium ${window.boot.chrome}\nDịch vụ nền: ${state}\nHLS của tivi: ${video.canPlayType("application/vnd.apple.mpegurl") || "không"} · hls.js: ${window.Hls?.isSupported() ? "có" : "không"}\nNguồn: ${data.sources.length} · Mục: ${data.items.length}\n${navigator.userAgent}\n\nLỗi gần đây:\n${[...window.boot.errors, ...log].slice(-10).join("\n") || "không có"}`; };
+  draw("đang hỏi…"); service.then(() => draw("chạy, Node " + nodeVersion), (e) => draw(e.message));
+  root.append(el("h1", "", "Thông tin để báo lỗi"), p, button("Xong", back, "btn main"));
+  return { root };
+}
 function lanScreen() {
   const root = el("div", "page"), info = el("p", "", "Đang mở…"), pin = el("div", "pin"), code = el("div", "qr");
   code.hidden = true;
@@ -470,6 +478,14 @@ function track(done = false) {
   watched[k] = { last: key, at, name: mv?.name ?? i.name, ep: mv ? i.epName ?? i.name : "", thumb: mv?.thumb ?? "", movie: mv, item: { name: i.name, title: i.title, url: i.url, stream: i.stream, referer: i.referer, user_agent: i.user_agent, key: i.key, movie: mv, epName: i.epName } };
   saveWatched();
 }
+const log = [];
+const note = (t) => { log.push(new Date().toLocaleTimeString("vi") + " " + t); if (log.length > 30) log.shift(); };
+/** Thông số kỹ thuật khi đang xem, bật bằng nút xanh lá. */
+function info() {
+  const p = watching; if (!p || $("info").hidden) return;
+  $("info").textContent = `Trình phát: ${p.engine === "native" ? "của tivi" : p.engine || "chưa có"}\nLuồng: ${p.stream ? p.stream.url.slice(0, 160) : "chưa có"}\nHình: ${video.videoWidth}x${video.videoHeight} · Trạng thái: ${video.readyState}/${video.networkState} · Giây: ${video.currentTime.toFixed(1)} / ${fmt(video.duration)}\n${log.slice(-6).join("\n")}`;
+}
+setInterval(info, 1000);
 const mid = (t) => { $("pmid").textContent = t; };
 function start(item, resume = 0, queue = watching?.queue ?? [item]) {
   track(); unload();
@@ -479,7 +495,7 @@ function start(item, resume = 0, queue = watching?.queue ?? [item]) {
   buttons(); clock(); wake();
   findStream(watching);
 }
-function unload() { hls?.destroy(); hls = null; clearTimeout(watching?.timer); video.pause(); video.removeAttribute("src"); video.replaceChildren(); video.load(); $("cue").textContent = ""; }
+function unload() { hls?.destroy(); hls = null; clearInterval(watching?.timer); video.pause(); video.removeAttribute("src"); video.replaceChildren(); video.load(); $("cue").textContent = ""; }
 function stop() {
   track(); unload(); watching = null; clearTimeout(idle);
   $("player").hidden = true; $("app").hidden = false; document.body.classList.remove("watch", "bar");
@@ -508,33 +524,40 @@ async function findStream(p) {
 }
 
 function playStream(p, s) {
-  p.stream = s; p.tried.add(s.url); p.loaded = false;
+  p.stream = s; p.tried.add(s.url); p.loaded = p.started = false; p.first = undefined;
   mid("Đang mở video…");
   const src = media(s), list = !/\.(mp4|mkv|webm|mpd)(\?|$)/i.test(s.url);
   // Trình phát phần cứng của TV trước, nhẹ hơn nhiều so với hls.js.
   if (!list || (video.canPlayType("application/vnd.apple.mpegurl") && !p.useJs)) {
     p.engine = "native";
     const e = el("source"); e.src = src; e.type = list ? "application/vnd.apple.mpegurl" : /\.mkv/i.test(s.url) ? "video/x-matroska" : /\.webm/i.test(s.url) ? "video/webm" : "video/mp4";
-    e.onerror = () => failed(p);
+    e.onerror = () => { note("tivi không nhận luồng"); failed(p); };
     video.append(e); video.load();
   } else if (window.Hls?.isSupported()) {
     p.engine = "hls.js";
     hls = new Hls({ maxBufferLength: 30, maxMaxBufferLength: 60, maxBufferSize: 40e6, backBufferLength: 10, enableWorker: true, startPosition: p.resume || -1 });
     hls.on(Hls.Events.ERROR, (_, d) => {
       if (!d.fatal || watching !== p) return;
+      note(`hls.js: ${d.details} ${d.response?.code ?? ""}`);
       if (p.loaded && d.type === Hls.ErrorTypes.MEDIA_ERROR && !p.healed) { p.healed = true; return hls.recoverMediaError(); }
       failed(p);
     });
     hls.loadSource(src); hls.attachMedia(video);
   } else return failed(p);
   video.play()?.catch?.(() => {});
-  p.timer = setTimeout(() => { if (watching === p && !p.loaded) failed(p); }, 25000);
+  // Có khi TV đọc được thông tin video nhưng không chạy hình nào: cũng coi là hỏng.
+  const from = Date.now();
+  p.timer = setInterval(() => {
+    if (watching !== p || p.started) return clearInterval(p.timer);
+    if (document.hidden || (p.loaded && video.paused && p.touched)) return;
+    if (Date.now() - from > (p.engine === "native" ? 15000 : 30000)) { note(`${p.engine} không chạy hình, trạng thái ${video.readyState}/${video.networkState}`); failed(p); }
+  }, 1000);
 }
 /** Luồng hỏng: đổi trình phát, rồi lấy link mới, rồi mới chịu thua. */
 async function failed(p) {
   if (watching !== p || p.failing) return;
-  p.failing = true; clearTimeout(p.timer);
-  const was = p.loaded; if (p.time > 5) p.resume = p.time;
+  p.failing = true; clearInterval(p.timer);
+  const was = p.started; if (p.time > 5) p.resume = p.time;
   unload();
   if (p.engine === "native" && !was && !p.useJs && /m3u8|^(?!.*\.(mp4|mkv|webm)).*$/i.test(p.stream.url)) { p.useJs = true; p.failing = false; return playStream(p, p.stream); }
   p.useJs = false; p.failing = false;
@@ -549,7 +572,7 @@ async function failed(p) {
 
 video.addEventListener("loadedmetadata", () => {
   const p = watching; if (!p) return;
-  p.loaded = true; clearTimeout(p.timer); mid("");
+  p.loaded = true;
   p.duration = isFinite(video.duration) ? video.duration : 0;
   if (p.resume && p.duration && Math.abs(video.currentTime - p.resume) > 3) video.currentTime = p.resume;
   if (p.resume) $("pnote").textContent = "Xem tiếp từ " + fmt(p.resume);
@@ -557,9 +580,15 @@ video.addEventListener("loadedmetadata", () => {
 });
 video.addEventListener("durationchange", () => { if (watching) { watching.duration = isFinite(video.duration) ? video.duration : 0; clock(); } });
 video.addEventListener("waiting", () => { if (watching?.loaded) mid("Đang tải…"); });
-for (const e of ["playing", "seeked", "canplay"]) video.addEventListener(e, () => { if (watching?.loaded) mid(""); });
+for (const e of ["playing", "seeked", "canplay"]) video.addEventListener(e, () => { if (watching?.started) mid(""); });
 video.addEventListener("timeupdate", () => {
   const p = watching; if (!p?.loaded || p.aim !== undefined) return;
+  if (!p.started) {
+    // Tính là đã chạy khi thời gian thật sự nhích lên, không tính cú nhảy tới chỗ xem dở.
+    if (p.first === undefined || Math.abs(video.currentTime - p.first) > 3) { p.first = video.currentTime; return; }
+    if (video.currentTime - p.first < 0.2) return;
+    p.started = true; clearInterval(p.timer); mid(""); note(`${p.engine} chạy ${video.videoWidth}x${video.videoHeight}`); wake();
+  }
   p.time = video.currentTime; cue();
   if (Math.abs(p.time - (p.tracked || 0)) >= 10) track();
   if (!$("player").classList.contains("idle")) clock();
@@ -572,7 +601,7 @@ video.addEventListener("ended", () => {
   if (data.next && p.duration && neighbour(1)) return go(1);
   stop();
 });
-video.addEventListener("error", () => { if (watching && video.error) failed(watching); });
+video.addEventListener("error", () => { if (watching && video.error) { note(`lỗi video ${video.error.code} ${video.error.message || ""}`); failed(watching); } });
 video.addEventListener("pause", () => { buttons(); wake(); });
 video.addEventListener("play", () => buttons());
 
@@ -622,9 +651,9 @@ function clock(at = watching?.time) {
 }
 function wake(stay) {
   $("player").classList.remove("idle"); document.body.classList.add("bar"); clearTimeout(idle); clock(watching?.aim ?? watching?.time);
-  if (stay !== true) idle = setTimeout(() => { if (watching?.loaded && !video.paused && watching.aim === undefined) { $("player").classList.add("idle"); document.body.classList.remove("bar"); $("pnote").textContent = ""; } }, 4000);
+  if (stay !== true) idle = setTimeout(() => { if (watching?.started && !video.paused && watching.aim === undefined) { $("player").classList.add("idle"); document.body.classList.remove("bar"); $("pnote").textContent = ""; } }, 4000);
 }
-const toggle = () => { if (video.paused) video.play()?.catch?.(() => {}); else video.pause(); };
+const toggle = () => { watching.touched = true; if (video.paused) video.play()?.catch?.(() => {}); else video.pause(); };
 /** Bấm giữ thì tua nhanh dần; thả ra 0,6 giây mới nhảy thật để TV không phải tải lại liên tục. */
 function seek(d) {
   const p = watching; if (!p.loaded || !p.duration) return;
@@ -637,6 +666,7 @@ function seek(d) {
 function playerKey(k) {
   const hidden = $("player").classList.contains("idle");
   if (k === "back") { if (!hidden && watching.loaded && !video.paused) { $("player").classList.add("idle"); document.body.classList.remove("bar"); return; } return stop(); }
+  if (k === "green") { $("info").hidden = !$("info").hidden; return info(); }
   if (k === "stop") return stop();
   if (k === "play") { video.play()?.catch?.(() => {}); return wake(); }
   if (k === "pause") { video.pause(); return; }
@@ -670,4 +700,5 @@ function closeWeb() { clearInterval(webTimer); $("web").replaceChildren(); $("we
 document.addEventListener("visibilitychange", () => { if (document.hidden && watching) { track(); video.pause(); } });
 
 open(home());
+window.boot.ready();
 service.then(() => { if (top().root && tab === "api" && !feed && source()) browse(); }, (e) => toast(e.message));

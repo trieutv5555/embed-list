@@ -197,7 +197,7 @@ service.register("start", (message) => {
   // Giữ dịch vụ sống chừng nào app còn đăng ký.
   if (message.isSubscription && !awake) service.activityManager.create("keepAlive", (activity) => { awake = activity; });
   ready = ready || new Promise((ok, no) => { local.on("error", no); local.listen(0, "127.0.0.1", () => ok(local.address().port)); });
-  ready.then((port) => message.respond({ returnValue: true, subscribed: message.isSubscription, port, token }), (e) => message.respond({ returnValue: false, errorText: e.message }));
+  ready.then((port) => message.respond({ returnValue: true, subscribed: message.isSubscription, port, token, node: process.version }), (e) => message.respond({ returnValue: false, errorText: e.message }));
 }, () => {
   // App đã đóng: cho phép TV tắt dịch vụ.
   lanClose();
