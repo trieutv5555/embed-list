@@ -1,6 +1,6 @@
 {
   "id": "vn.embedlist.tv",
-  "version": "0.7.3",
+  "version": "0.8.0",
   "vendor": "Embed List",
   "type": "web",
   "main": "index.html",

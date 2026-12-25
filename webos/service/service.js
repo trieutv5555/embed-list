@@ -1,15 +1,32 @@
 "use strict";
-// Dịch vụ nền trên TV (Node 8.12 của webOS 5). Tải trang và chuyển tiếp video kèm Referer, User-Agent
+// Dịch vụ nền trên TV (Node 8.12 của webOS 5, Node 0.12.2 của webOS 4: build.mjs chuyển về ES5). Tải trang và chuyển tiếp video kèm Referer, User-Agent
 // mà trình duyệt của TV không cho đặt. Chỉ nghe ở 127.0.0.1, mỗi lần chạy có mã bí mật riêng.
 const http = require("http"), https = require("https"), zlib = require("zlib"), crypto = require("crypto"), os = require("os"), fs = require("fs"), path = require("path");
-const { URL } = require("url");
+const urls = require("url"), tls = require("tls");
+
+// ---------- Bù cho Node 0.12 ----------
+if (!Object.assign) Object.assign = function (to) { for (let i = 1; i < arguments.length; i++) for (const k of Object.keys(arguments[i] || {})) to[k] = arguments[i][k]; return to; };
+const bytes = (s, enc) => (parseInt(process.version.slice(1), 10) >= 6 ? Buffer.from(s, enc) : new Buffer(s, enc));
+const URL = urls.URL || function (link, base) {
+  let s = String(link).trim();
+  if (base) s = urls.resolve(base.href || String(base), s);
+  // Bản cũ để nguyên chữ có dấu trong đường dẫn, máy chủ sẽ không hiểu.
+  const u = urls.parse(s.replace(/[^\x00-\x7f]+/g, (x, at) => (at < s.indexOf("/", 8) || s.indexOf("/", 8) < 0 ? x : encodeURIComponent(x))));
+  if (!u.protocol || (/^https?:$/.test(u.protocol) && !u.hostname)) throw new Error("Invalid URL");
+  this.protocol = u.protocol; this.hostname = u.hostname || ""; this.host = u.host || ""; this.port = u.port || "";
+  this.pathname = u.pathname || "/"; this.search = u.search || ""; this.href = u.href;
+};
 
 const ID = "vn.embedlist.tv.service";
 const token = crypto.randomBytes(16).toString("hex");
 // Bộ chứng chỉ gốc kèm Node 8 đã cũ, nhiều trang mới sẽ bị báo sai chứng chỉ.
 let ca;
 try { ca = JSON.parse(fs.readFileSync(path.join(__dirname, "ca.json"), "utf8")); } catch (e) { ca = undefined; }
-const agents = { "http:": new http.Agent({ keepAlive: true, maxSockets: 8 }), "https:": new https.Agent({ keepAlive: true, maxSockets: 8, ca }) };
+// Dựng sẵn một lần: đọc hơn trăm chứng chỉ cho từng kết nối thì TV rất chậm.
+const secureContext = tls.createSecureContext({ ca });
+// Node 0.12 không để ý tuỳ chọn secureContext mà luôn dựng bộ mới bằng hàm này.
+if (parseInt(process.version.slice(1), 10) < 4) { const make = tls.createSecureContext; tls.createSecureContext = (o) => (o && o.secureContext) || make(o); }
+const agents = { "http:": new http.Agent({ keepAlive: true, maxSockets: 8 }), "https:": new https.Agent({ keepAlive: true, maxSockets: 8, secureContext }) };
 const DEFAULT_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 const clean = (s) => String(s || "").replace(/[^\x20-\x7e]/g, "");
 
@@ -58,8 +75,8 @@ function text(a, done) {
 }
 
 // ---------- Trạm chuyển tiếp video ----------
-const pack = (o) => Buffer.from(JSON.stringify(o)).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const unpack = (s) => JSON.parse(Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
+const pack = (o) => bytes(JSON.stringify(o)).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unpack = (s) => JSON.parse(bytes(s.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
 
 /** Viết lại mọi link trong playlist để TV quay lại trạm này. */
 function rewrite(body, base, head) {
@@ -82,9 +99,9 @@ function rewrite(body, base, head) {
 function kind(b) {
   if (b.slice(0, 200).toString("utf8").replace(/^\uFEFF/, "").trim().indexOf("#EXTM3U") === 0) return { type: "application/vnd.apple.mpegurl", list: true };
   if (b[0] === 0x47 && (b.length < 189 || b[188] === 0x47)) return { type: "video/mp2t" };
-  if (b.length > 8 && /^(ftyp|styp|moof|moov|sidx|emsg)$/.test(b.toString("latin1", 4, 8))) return { type: "video/mp4" };
+  if (b.length > 8 && /^(ftyp|styp|moof|moov|sidx|emsg)$/.test(b.toString("binary", 4, 8))) return { type: "video/mp4" };
   // Có phần đầu ảnh giả rồi mới tới video: tìm chỗ gói MPEG-TS bắt đầu.
-  if (/^(\x89PNG|\xff\xd8\xff|GIF8|BM|RIFF)/.test(b.toString("latin1", 0, 4)))
+  if (/^(\x89PNG|\xff\xd8\xff|GIF8|BM|RIFF)/.test(b.toString("binary", 0, 4)))
     for (let i = 1; i + 376 < b.length; i++) if (b[i] === 0x47 && b[i + 188] === 0x47 && b[i + 376] === 0x47) return { type: "video/mp2t", skip: i };
   return null;
 }
@@ -171,7 +188,7 @@ const address = () => { const all = os.networkInterfaces(); for (const k of Obje
 function lanClose() { if (lan) { lan.close(); lan = null; } pin = ""; inbox = []; }
 function lanOpen(done) {
   lanClose(); wrong = 0;
-  pin = String(crypto.randomBytes(4).readUInt32BE(0) % 1000000).padStart(6, "0");
+  pin = ("00000" + (crypto.randomBytes(4).readUInt32BE(0) % 1000000)).slice(-6);
   const page = fs.readFileSync(path.join(__dirname, "lan.html"));
   const s = http.createServer((req, res) => {
     if (req.method === "GET" && req.url === "/") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(page); }

@@ -47,12 +47,12 @@ input.focus{border-color:#fff}
 #player{transition:opacity .2s}
 #player.idle #ptop,#player.idle #pbar{opacity:0}
 #ptop,#pbar{position:absolute;left:0;right:0;padding:44px 80px;transition:opacity .2s}
-#ptop{top:0;background:linear-gradient(#000c,#0000)}
+#ptop{top:0;background:linear-gradient(rgba(0,0,0,.8),transparent)}
 #ptitle{font-size:40px;display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #pnote{color:#c4ccd2}
-#pbar{bottom:0;background:linear-gradient(#0000,#000d)}
+#pbar{bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.87))}
 #ptime{display:flex;align-items:center}
-#track{flex:1;height:10px;margin:0 24px;background:#fff4;border-radius:5px;overflow:hidden}
+#track{flex:1;height:10px;margin:0 24px;background:rgba(255,255,255,.27);border-radius:5px;overflow:hidden}
 #fill{display:block;height:100%;width:0;background:#3fb39a}
 #pbtn{margin-top:24px;height:72px}
 #pmid{position:absolute;top:470px;left:200px;right:200px;text-align:center;font-size:36px;white-space:pre-line}
