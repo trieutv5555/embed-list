@@ -654,6 +654,8 @@ $("srcEdit").onclick = () => editSource(source());
 // stage: "sniff" (đang dò) | "mpv" | "web"
 let play = null, playId = 0, fullscreen = false;
 const isDirect = (u) => /\.(m3u8|mpd|mp4|mkv|webm|flv|ts)$/i.test(new URL(u).pathname);
+/** File có đuôi lạ (.vl, .txt...): có thể là HLS đổi tên, tải thử để xem nội dung thay vì mở như trang web. */
+const isOdd = (u) => { const e = /\.([a-z0-9]{1,5})$/i.exec(new URL(u).pathname)?.[1]; return !!e && !isDirect(u) && !/^(html?|php|aspx?|jsp|\d+)$/i.test(e); };
 
 function box() {
   const r = $("stage").getBoundingClientRect(), k = devicePixelRatio;
@@ -684,8 +686,9 @@ function start(item, resume = 0, retried = false, queue = play?.queue ?? [], ski
   if (!isDirect(item.url) && !item.page) findSubs(play);
   for (const u of item.subs ?? []) addSub(play, u);
   // Link lấy từ trang web thường có hạn: quá 10 phút thì GET lại trang để lấy link mới.
-  if (item.page && !(item.stream && !skipStream && Date.now() - item.got < 600000)) return readPage(play, skipStream && !retried && item.stream);
-  if (item.stream && !skipStream && item.stream !== item.url) {
+  const odd = !item.page && isOdd(item.url);
+  if ((item.page || odd) && !(item.stream && !skipStream && Date.now() - item.got < 600000)) return readPage(play, skipStream && !retried && item.stream);
+  if (item.stream && !skipStream && (odd || item.stream !== item.url)) {
     // API đã cho sẵn link m3u8: phát thẳng, khỏi mở trang embed.
     play.viaStream = true;
     invoke("embed_close", { id: playId }).catch(() => {});

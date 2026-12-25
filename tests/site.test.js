@@ -119,6 +119,12 @@ const net = (pages) => { const log = []; return { log, get: async (u, r) => { lo
     const r = await Site.resolve(W, w.get); A.equal(r.streams.length, 0); A.ok(w.log.length <= 3);
   });
   await test("đi: khung nhúng chính là m3u8 không đuôi", async () => { const w = net({ [W]: web(`<iframe src="https://p.test/v"></iframe>`), "https://p.test/v": "#EXTM3U\n#EXT-X-VERSION:3" }); A.equal((await Site.resolve(W, w.get)).streams[0].url, "https://p.test/v"); });
+  const VL = "https://rr3.cdn.test/manifest-s1/03235.vl", HLS = "#EXTM3U\n#EXT-X-VERSION:3";
+  for (const [k, h] of Object.entries({ "file:": `<script>jwplayer().setup({file:"${VL}"})</script>`, "JSON thoát dấu /": `<script>var d={"link":"${VL.replace(/\//g, "\\/")}"}</script>`, "đối số hàm": `<script>loadPlayer("${VL}", 1)</script>`, "atob": `<script>x({file: atob("${Buffer.from(VL).toString("base64")}")})</script>`, "tham số khung nhúng": `<iframe src="https://p.test/v"></iframe>` }))
+    await test("đuôi lạ .vl: " + k, async () => { const w = net({ [W]: web(h), "https://p.test/v": web(`<script>const src = '${VL}';</script>`), [VL]: HLS }); const r = await Site.resolve(W, w.get); A.equal(r.streams[0]?.url, VL); A.equal(r.page, k.startsWith("tham") ? "https://p.test/v" : W); });
+  await test("đuôi lạ: dán thẳng link .vl", async () => { const r = await Site.resolve(VL, net({ [VL]: HLS }).get); A.equal(r.streams[0].url, VL); });
+  await test("đuôi lạ: không phải HLS thì bỏ qua, vẫn vào khung nhúng", async () => { const w = net({ [W]: web(`<script>a={url:"https://x.test/data.bin"}</script><iframe src="https://p.test/v"></iframe>`), "https://x.test/data.bin": "linh tinh", "https://p.test/v": web(`<script>f="${S}"</script>`) }); A.equal((await Site.resolve(W, w.get)).streams[0].url, S); });
+  await test("đuôi lạ: có m3u8 thì không tải thử thêm", async () => { const w = net({ [W]: web(`<script>a={file:"${S}",link:"${VL}"}</script>`) }); A.equal((await Site.resolve(W, w.get)).streams[0].url, S); A.equal(w.log.length, 1); });
   await test("tốc độ: trang lớn dưới 3 giây", () => { const t = Date.now(); Site.parseList(page(rep(LISTS["có link thể loại, năm, số tập"], 600)), U); A.ok(Date.now() - t < 3000, `${Date.now() - t} ms`); });
   console.log(`${n - bad}/${n}`); process.exitCode = bad ? 1 : 0;
 })();

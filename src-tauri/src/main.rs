@@ -166,6 +166,22 @@ async fn probe(url: String, referer: String, user_agent: String) -> Res<u16> {
     Ok(request(http_url(&url)?, &user_agent, &referer, "*/*").await?.status().as_u16())
 }
 
+/// Luồng HLS mang đuôi lạ. FFmpeg mới không nhận nếu máy chủ cũng khai sai kiểu, nên phải báo trước cho mpv.
+async fn disguised_hls(s: &Stream) -> bool {
+    let Some(url) = sniff::odd_name(&s.url).then(|| http_url(&s.url).ok()).flatten() else { return false };
+    let head = async {
+        let mut res = request(url, &s.user_agent, &s.referer, "*/*").await.ok()?;
+        let mut b = Vec::new();
+        // Chỉ đọc vài byte đầu rồi ngắt.
+        while b.len() < 16 {
+            b.extend_from_slice(&res.chunk().await.ok()??);
+        }
+        Some(b)
+    };
+    // Danh sách rất ngắn vẫn dài hơn 16 byte nên hết dữ liệu sớm nghĩa là không phải HLS.
+    tokio::time::timeout(Duration::from_secs(8), head).await.ok().flatten().is_some_and(|b| sniff::is_hls(&b))
+}
+
 async fn download(url: Url, user_agent: &str, referer: &str, accept: &str, max: usize) -> Res<Vec<u8>> {
     let mut res = request(url, user_agent, referer, accept).await?;
     if !res.status().is_success() {
@@ -383,6 +399,7 @@ async fn embed_close(app: AppHandle, st: State<'_, App>, id: u64) -> Res<()> {
 #[tauri::command]
 async fn mpv_play(app: AppHandle, st: State<'_, App>, id: u64, stream: Stream, start: f64, volume: f64) -> Res<()> {
     http_url(&stream.url)?;
+    let hls = disguised_hls(&stream).await;
     let mut slot = st.mpv.lock().await;
     if stale(&st.mpv_seq, id) {
         return Ok(());
@@ -404,7 +421,7 @@ async fn mpv_play(app: AppHandle, st: State<'_, App>, id: u64, stream: Stream, s
         }
     })
     .await?;
-    for c in mpv::load_commands(&stream, start) {
+    for c in mpv::load_commands(&stream, start, hls) {
         m.send(c);
     }
     if !m.alive() {

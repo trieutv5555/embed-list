@@ -43,6 +43,25 @@ enum Net {
         guard let http = res as? HTTPURLResponse else { throw AppError("Máy chủ trả lời không đúng") }
         return (data, http)
     }
+
+    /// Luồng HLS mang đuôi lạ (.vl, .txt...): AVPlayer đoán theo đuôi và kiểu nội dung nên phải báo trước.
+    static func disguisedHLS(_ url: URL, _ headers: [String: String]) async -> Bool {
+        let known = ["m3u8", "mpd", "mp4", "mkv", "webm", "flv", "ts", "mov", "m4v"]
+        if known.contains(url.pathExtension.lowercased()) || url.path.lowercased().contains(".m3u8") { return false }
+        var r = URLRequest(url: url, timeoutInterval: 8)
+        for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
+        guard let (bytes, _) = try? await URLSession.shared.bytes(for: r) else { return false }
+        // Chỉ đọc vài byte đầu rồi ngắt.
+        defer { bytes.task.cancel() }
+        var head = Data()
+        do {
+            for try await b in bytes {
+                head.append(b)
+                if head.count >= 16 { break }
+            }
+        } catch {}
+        return String(decoding: head, as: UTF8.self).contains("#EXTM3U")
+    }
 }
 
 enum Poster {

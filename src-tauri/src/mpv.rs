@@ -90,7 +90,7 @@ fn header(name: &str, v: &str) -> Option<String> {
     (!v.is_empty()).then(|| format!("{name}: {v}"))
 }
 
-pub fn load_commands(s: &Stream, start: f64) -> Vec<Value> {
+pub fn load_commands(s: &Stream, start: f64, hls: bool) -> Vec<Value> {
     let one = |v: &str| v.chars().filter(|c| !c.is_control()).collect::<String>();
     let fields: Vec<String> =
         [header("Origin", &s.origin), header("Cookie", &s.cookie)].into_iter().flatten().collect();
@@ -98,6 +98,7 @@ pub fn load_commands(s: &Stream, start: f64) -> Vec<Value> {
         json!(["set_property", "referrer", one(&s.referer)]),
         json!(["set_property", "http-header-fields", fields]),
         json!(["set_property", "start", if start > 0.0 { format!("{start:.1}") } else { "none".into() }]),
+        json!(["set_property", "demuxer-lavf-format", if hls { "hls" } else { "" }]),
         json!(["set_property", "pause", false]),
         json!(["set_property", "vid", "auto"]),
         json!(["set_property", "aid", "auto"]),
@@ -234,7 +235,7 @@ mod tests {
     #[test]
     fn no_header_injection() {
         let s = Stream { url: "https://a/b.m3u8".into(), cookie: "a=1\r\nX: y".into(), ..Default::default() };
-        let c = load_commands(&s, 0.0);
+        let c = load_commands(&s, 0.0, false);
         assert_eq!(c[1][2], json!(["Cookie: a=1X: y"]));
     }
 
@@ -254,12 +255,12 @@ mod tests {
             }).await.expect("hết giờ chờ")
         }
         // Thiếu referer: máy chủ trả 403, mpv phải báo lỗi.
-        for c in load_commands(&Stream { url: url.clone(), ..Default::default() }, 0.0) { m.send(c); }
+        for c in load_commands(&Stream { url: url.clone(), ..Default::default() }, 0.0, false) { m.send(c); }
         let e = until(&mut rx, |v| v["event"] == "end-file").await;
         assert_eq!(e["reason"], "error");
         // Đủ referer, cookie: phát được, bắt đầu từ giây thứ 4.
         let s = Stream { url, referer: "https://goc.test/".into(), cookie: "k=1".into(), user_agent: "UA-Test".into(), ..Default::default() };
-        for c in load_commands(&s, 4.0) { m.send(c); }
+        for c in load_commands(&s, 4.0, false) { m.send(c); }
         until(&mut rx, |v| v["event"] == "file-loaded").await;
         let t = until(&mut rx, |v| v["name"] == "time-pos" && v["data"].as_f64().is_some_and(|t| t > 0.5)).await;
         assert!(t["data"].as_f64().unwrap() >= 3.0, "{t}");

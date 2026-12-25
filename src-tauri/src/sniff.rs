@@ -60,6 +60,20 @@ pub fn classify(url: &str, content_type: &str) -> Option<Kind> {
     None
 }
 
+/// Đuôi không quen (.vl, .txt, không đuôi): phải xem nội dung mới biết là gì.
+pub fn odd_name(url: &str) -> bool {
+    let Ok(u) = url::Url::parse(url) else { return false };
+    let path = u.path().to_ascii_lowercase();
+    let ext = path.rsplit('/').next().and_then(|f| f.rsplit_once('.')).map_or("", |x| x.1);
+    !path.contains(".m3u8") && !matches!(ext, "mpd" | "mp4" | "mkv" | "webm" | "flv" | "ts")
+}
+
+/// Nội dung mở đầu bằng dấu hiệu của danh sách phát HLS.
+pub fn is_hls(head: &[u8]) -> bool {
+    let s = String::from_utf8_lossy(&head[..head.len().min(64)]);
+    s.trim_start_matches('\u{feff}').trim_start().starts_with("#EXTM3U")
+}
+
 fn sub_path(path: &str) -> bool {
     let p = path.to_ascii_lowercase();
     // Các file .vtt này chứa ảnh xem trước của thanh tua, không phải phụ đề.
@@ -183,6 +197,9 @@ mod tests {
         assert!(is_subtitle("https://c.com/subtitle.vtt?t=1"));
         assert!(!is_subtitle("https://c.com/hls/sub-0001.vtt"));
         assert!(!is_subtitle("https://c.com/index.m3u8"));
+        assert!(odd_name("https://c.com/manifest-s1/03235.vl?t=1") && odd_name("https://c.com/hls/abc"));
+        assert!(!odd_name("https://c.com/a.m3u8?x=1") && !odd_name("https://c.com/a.MP4"));
+        assert!(is_hls(b"\xef\xbb\xbf#EXTM3U\n") && is_hls(b"#EXTM3U") && !is_hls(b"<html>") && !is_hls(b""));
     }
 
     #[test]

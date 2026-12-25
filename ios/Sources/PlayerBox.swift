@@ -71,7 +71,16 @@ final class PlayerBox: NSObject {
         let cookies = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
         guard mine == id else { return }
         let headers = a.raw["headers"] as? [String: String] ?? [:]
-        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers, AVURLAssetHTTPCookiesKey: cookies])
+        var options: [String: Any] = ["AVURLAssetHTTPHeaderFieldsKey": headers, AVURLAssetHTTPCookiesKey: cookies]
+        if await Net.disguisedHLS(url, headers) {
+            if #available(iOS 17.0, *) {
+                options[AVURLAssetOverrideMIMETypeKey] = "application/vnd.apple.mpegurl"
+            } else {
+                options["AVURLAssetOutOfBandMIMETypeKey"] = "application/vnd.apple.mpegurl"
+            }
+        }
+        guard mine == id else { return }
+        let asset = AVURLAsset(url: url, options: options)
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = 0
 
