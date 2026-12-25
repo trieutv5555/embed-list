@@ -65,11 +65,19 @@ fn library_path(app: &AppHandle) -> Res<PathBuf> {
     Ok(d.join("library.json"))
 }
 
+/// Bản build từ nhánh thử nghiệm: tên và nơi lưu dữ liệu riêng, cài song song với bản chính.
+fn is_beta(app: &AppHandle) -> bool {
+    app.config().identifier.ends_with(".beta")
+}
+
 #[tauri::command]
 fn load_library(app: AppHandle) -> Res<Option<Value>> {
     let p = library_path(&app)?;
     let read = |p: &Path| std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok());
-    Ok(read(&p).or_else(|| read(&p.with_extension("bak"))))
+    let own = read(&p).or_else(|| read(&p.with_extension("bak")));
+    // Bản thử mở lần đầu: chép danh sách và nguồn từ bản chính, chỉ đọc chứ không ghi vào đó.
+    let main = || p.parent()?.parent().map(|d| d.join("vn.embedlist.app").join("library.json"));
+    Ok(own.or_else(|| if is_beta(&app) { main().and_then(|m| read(&m)) } else { None }))
 }
 
 #[tauri::command]
@@ -467,6 +475,11 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(App::default())
         .setup(|app| {
+            if is_beta(app.handle()) {
+                if let Some(w) = app.get_window("main") {
+                    let _ = w.set_title("Embed List Beta");
+                }
+            }
             if let Ok(d) = app.path().app_cache_dir() {
                 std::thread::spawn(move || poster::prune(&d.join("posters")));
             }

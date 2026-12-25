@@ -3,7 +3,7 @@ name: Build Windows
 on:
   push:
     branches: [main]
-    paths: ["src-tauri/**", "ui/**", "tests/api.test.js", ".github/workflows/build.yml"]
+    paths: ["src-tauri/**", "ui/**", "tests/*.test.js", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -45,10 +45,21 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "mpv không chạy được (mã $($p.ExitCode))" }
 
       - name: Kiểm tra
-        working-directory: src-tauri
+        shell: bash
         run: |
-          cargo test --locked
-          node ../tests/api.test.js
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+          npm install --no-save --silent jsdom
+          node tests/api.test.js
+          node tests/site.test.js
+
+      # Nhánh khác main ra app tên "Embed List Beta", dữ liệu riêng, cài song song với bản chính.
+      - name: Đánh dấu bản thử
+        if: github.ref != 'refs/heads/main'
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs"), p = "src-tauri/tauri.release.json", c = JSON.parse(fs.readFileSync(p));
+            fs.writeFileSync(p, JSON.stringify({ ...c, productName: "Embed List Beta", identifier: "vn.embedlist.beta" }));'
 
       - name: Build
         run: npx --yes @tauri-apps/cli@2 build --config src-tauri/tauri.release.json

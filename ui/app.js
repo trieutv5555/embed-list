@@ -38,7 +38,7 @@ function addEntries(list, group = "", head = {}) {
       if (up.length) { Object.assign(old, Object.fromEntries(up)); changed++; }
       continue;
     }
-    const n = { id: nextId++, name: e.name, url: e.url, stream: e.stream || "", ...(e.movie && { key: e.key, movie: e.movie, epName: e.epName, title: e.title }), group: group || e.group,
+    const n = { id: nextId++, name: e.name, url: e.url, stream: e.stream || "", ...(e.page && { page: true }), ...(e.movie && { key: e.key, movie: e.movie, epName: e.epName, title: e.title }), group: group || e.group,
       referer: e.referer || head.referer || "", user_agent: e.user_agent || head.user_agent || "", fav: false, mode: "auto" };
     items.push(n); have.set(n.url, n);
     added++;
@@ -243,6 +243,10 @@ let feed = { list: [], at: 0, page: 0, pages: 0, total: 0, busy: false, end: tru
 const source = () => settings.sources.find((s) => s.id === settings.source);
 const srcHead = () => ({ referer: source()?.referer || (feed.html ? originOf(source().list) : ""), userAgent: source()?.user_agent || browserUA });
 const getPage = async (url) => MovieApi.read(await invoke("fetch_text", { url, ...srcHead() }));
+/** GET cho nguồn trang web. Referer là trang dẫn tới nó, trừ khi người dùng đặt Referer riêng. */
+const siteGet = (own, ua, start) => (url, referer) => invoke("fetch_text", { url, referer: own || (referer ? pageReferer(referer, url) : originOf(start)), userAgent: ua || browserUA });
+/** Như trình duyệt: khác tên miền thì chỉ gửi phần gốc. */
+const pageReferer = (from, to) => (originOf(from) === originOf(to) ? from : originOf(from));
 
 // ---------- Lịch sử xem ----------
 /** Mở kho lưu trong WebView. Lỗi thì trả undefined, app vẫn chạy như không có dữ liệu cũ. */
@@ -300,7 +304,7 @@ function track(p, done = false) {
   const mv = i.movie;
   const k = mv ? `m:${mv.site}:${mv.slug}` : "i:" + key;
   watched.put(k, { key: k, last: key, at, name: mv?.name ?? i.name, ep: mv ? i.epName ?? i.name : "", thumb: mv?.thumb ?? "", movie: mv,
-    item: { name: i.name, title: i.title, url: i.url, stream: i.stream, referer: i.referer, user_agent: i.user_agent, mode: i.mode, key: i.key, movie: mv, epName: i.epName } });
+    item: { name: i.name, title: i.title, url: i.url, stream: i.stream, referer: i.referer, user_agent: i.user_agent, mode: i.mode, page: i.page, key: i.key, movie: mv, epName: i.epName } });
 }
 
 let recents = [];
@@ -448,21 +452,25 @@ async function more() {
   const q = query, page = f.page + 1;
   try {
     // Lần đầu chưa biết nguồn là JSON hay trang web nên tải đúng link đã dán.
-    const url = q ? MovieApi.searchUrl(src, q, page) : page === 1 || f.html ? MovieApi.sitePage(src.list, page) : MovieApi.pageUrl(src.list, page);
+    const url = q ? MovieApi.searchUrl(src, q, page) : page === 1 ? MovieApi.sitePage(src.list, 1)
+      : !f.html ? MovieApi.pageUrl(src.list, page) : f.next && !src.list.includes("{page}") ? f.next : MovieApi.sitePage(src.list, page);
     const got = await getPage(url);
     if (page === 1) f.html = !!got.html;
-    const r = got.html ? MovieApi.parseSite(got.html, url, src.item) : MovieApi.parseList(got.json, url);
+    const r = got.html ? Site.parseList(got.html, url, { only: src.item, page, key: f.block, detail: src.detail }) : MovieApi.parseList(got.json, url);
     if (f !== feed) return;
-    if (page === 1 && !r.found && !q) throw got.html ? "Không thấy phim nào trong trang này. Thử điền ô Mẫu mục phim khi sửa nguồn" : "Không thấy danh sách phim (items có slug và name) trong JSON";
+    if (page === 1 && !r.found && !q) throw got.html ? "Không thấy phim nào trong trang này. Bấm Sửa rồi Kiểm tra nguồn để xem hỏng ở đâu" : "Không thấy danh sách phim (items có slug và name) trong JSON";
     const fresh = r.movies.filter((m) => !f.seen.has(m.id) && f.seen.add(m.id));
     f.list.push(...fresh);
     if (page === 1) f.at = Date.now();
+    if (got.html) { f.next = r.next; f.block ||= r.key; }
     f.page = page; f.pages = r.pages || f.pages; f.total = r.total || f.total;
     // API bỏ qua "page" sẽ trả lại đúng các phim cũ: dừng sau vài lần.
     // Với danh sách lấy từ cache, phim mới đẩy phim cũ sang trang sau nên vài trang trùng là bình thường.
     f.dry = fresh.length ? 0 : f.dry + 1;
-    f.end = !r.movies.length || f.dry >= (q ? 1 : 5) || (q && !f.pages && r.movies.length < 10) || (f.pages > 0 && page >= f.pages);
-    if (f.key) cache.put(f.key, { list: f.list, at: f.at, page: f.page, pages: f.pages, total: f.total, end: f.end, html: f.html });
+    f.end = !r.movies.length || f.dry >= (q ? 1 : 5) || (q && !f.pages && r.movies.length < 10) || (f.pages > 0 && page >= f.pages)
+      // Trang có khung phân trang mà không còn link trang sau nghĩa là đã hết.
+      || (f.html && r.pager && !r.next && !src.list.includes("{page}"));
+    if (f.key) cache.put(f.key, { list: f.list, at: f.at, page: f.page, pages: f.pages, total: f.total, end: f.end, html: f.html, next: f.next, block: f.block });
   } catch (e) {
     if (f !== feed) return;
     // Trang web thường trả 404 khi đã hết trang.
@@ -488,7 +496,8 @@ async function openMovie(m, playKey = "") {
   let error = "";
   for (const url of MovieApi.detailUrls(source(), m.slug)) {
     try {
-      const got = await getPage(url), eps = got.html ? MovieApi.parseWatch(got.html, url) : MovieApi.parseDetail(got.json);
+      // Phim lấy từ trang web: đi từ trang phim tới danh sách tập hoặc link luồng, chỉ bằng GET.
+      const eps = m.slug.startsWith("/") ? await siteEpisodes(url, source()) : MovieApi.parseDetail((await getPage(url)).json);
       if (movie !== m) return;
       error = "Phim này chưa có link xem";
       if (!eps.length) continue;
@@ -496,7 +505,7 @@ async function openMovie(m, playKey = "") {
       allEpisodes = eps.map((e, n) => ({
         key: `e:${mv.site}:${m.slug}:${e.server}:${e.name}`, movie: mv, epName: e.name,
         id: `${m.slug}#${n}`, name: e.name, sub: e.server, server: e.server, title: `${m.name} - ${e.name}`,
-        url: e.embed || e.stream, stream: e.stream, subs: e.subs, group: m.name, referer: source().referer || "", user_agent: source().user_agent || "", mode: "auto",
+        url: e.embed || e.stream, stream: e.stream, subs: e.subs, page: e.page, from: e.from, got: e.got, group: m.name, referer: source().referer || "", user_agent: source().user_agent || "", mode: "auto",
       }));
       const servers = [...new Set(allEpisodes.map((e) => e.server))];
       $("server").replaceChildren(...servers.map((s) => new Option(s, s)));
@@ -515,6 +524,17 @@ async function openMovie(m, playKey = "") {
     }
   }
   status(error, true);
+}
+async function siteEpisodes(url, src) {
+  const r = await Site.resolve(url, siteGet(src.referer, src.user_agent, src.list)), got = Date.now();
+  if (r.episodes) {
+    return r.episodes.flatMap((g, n) => g.list.map((e) => {
+      const s = r.here?.url === e.u ? r.here.streams[0].url : "";
+      return { server: g.server || (n ? "Máy chủ " + (n + 1) : "Trang web"), name: e.name, embed: e.u, stream: s, page: true, from: s && r.here.url, got, subs: s ? r.subs : [] };
+    }));
+  }
+  if (!r.streams.length) return [{ server: "Trang web", name: "Full", embed: url, stream: "", page: true, subs: r.subs }];
+  return r.streams.map((s, n) => ({ server: "Trang web", name: !s.label || /^auto$/i.test(s.label) ? (n ? "Nguồn " + (n + 1) : "Full") : s.label, embed: url, stream: s.url, page: true, from: r.page, got, subs: r.subs }));
 }
 function reveal(n) {
   const l = $("list"), y = n * rowH();
@@ -561,6 +581,7 @@ async function editSource(s) {
   $("srcTitle").textContent = s ? "Sửa nguồn phim" : "Thêm nguồn phim";
   $("sDelete").hidden = !s;
   heads.sHdr.set(s ?? {});
+  checkSeq++; $("sReport").hidden = $("sCopy").hidden = true; $("sCheck").disabled = false;
   for (const [id, k] of [["sList", "list"], ["sDetail", "detail"], ["sSearch", "search"], ["sName", "name"], ["sItem", "item"]]) $(id).value = s?.[k] ?? "";
   const r = await open($("srcDlg"));
   if (r === "delete") { cache.drop(s.list); settings.sources = settings.sources.filter((x) => x !== s); }
@@ -577,6 +598,55 @@ async function editSource(s) {
   } else return;
   resetSearch(); hintCache.clear(); listSources(); save(); showTab(); browse();
 }
+// ---------- Kiểm tra nguồn ----------
+let checkSeq = 0;
+async function checkSource() {
+  const n = ++checkSeq, out = [], v = (id) => $(id).value.trim(), h = heads.sHdr.get();
+  const say = (s) => { if (n !== checkSeq) return; out.push(s); $("sReport").textContent = out.join("\n"); $("sReport").scrollTop = 1e6; };
+  $("sReport").hidden = false; $("sCopy").hidden = true; $("sCheck").disabled = true;
+  try {
+    const list = v("sList"), detail = v("sDetail"), base = { list, detail: detail && new URL(detail, list).href.replace(/%7B/gi, "{").replace(/%7D/gi, "}"), item: v("sItem") };
+    const get = siteGet(h.referer, h.user_agent, list), url = MovieApi.sitePage(list, 1);
+    say(`1. Danh sách: GET ${url}`);
+    const got = MovieApi.read(await get(url, ""));
+    const r = got.html ? Site.parseList(got.html, url, { only: base.item, detail: base.detail }) : MovieApi.parseList(got.json, url);
+    say(`   Loại: ${got.html ? "trang web" : "API JSON"}${r.how ? ", nhận theo " + r.how : ""}`);
+    say(`   ${r.movies.length} phim, ${r.movies.filter((m) => m.thumb).length} có poster`);
+    if (!r.movies.length) return say(/just a moment|cf-chl|challenge-platform|captcha/i.test(got.html || "") ? "   HỎNG: trang đang kiểm tra trình duyệt, GET không lấy được nội dung" : "   HỎNG: không thấy phim nào. Danh sách có thể do JavaScript tạo ra");
+    for (const m of r.movies.slice(0, 5)) say("   - " + m.name + (m.sub ? ` (${m.sub})` : ""));
+    if (got.html) say(`   Trang 2: ${list.includes("{page}") ? MovieApi.sitePage(list, 2) : r.next || (r.pager ? "không có, chỉ một trang" : "không thấy link, sẽ thử " + MovieApi.sitePage(list, 2))}`);
+    else say(`   Trang 2: ${MovieApi.pageUrl(list, 2)}`);
+
+    const m = r.movies[0], page = MovieApi.detailUrls(base, m.slug)[0];
+    say(`2. Phim đầu tiên: ${m.name}`);
+    let stream = "", from = page;
+    if (m.slug.startsWith("/")) {
+      const log = (s) => say("   " + s);
+      let w = await Site.resolve(page, get, { log });
+      if (w.episodes) {
+        say(`   ${w.episodes.map((g) => `${g.server || "Trang web"}: ${g.list.length} tập`).join("; ")}`);
+        const e = w.episodes[0].list[0];
+        say(`   Mở ${e.name}`);
+        w = await Site.resolve(e.u, get, { log, eps: false });
+      }
+      if (w.subs.length) say(`   ${w.subs.length} phụ đề`);
+      stream = w.streams[0]?.url ?? ""; from = w.page;
+      if (!stream) return say("   GET không thấy link luồng. Lúc xem, app sẽ mở trang ngầm để bắt.");
+    } else {
+      const eps = MovieApi.parseDetail(MovieApi.read(await get(page, "")).json);
+      say(`   ${eps.length} tập`);
+      stream = eps[0]?.stream || "";
+      if (!stream) return say(eps.length ? "   Chỉ có link embed: app sẽ mở trang ngầm để bắt luồng." : "   HỎNG: không thấy link_embed hay link_m3u8");
+    }
+    say(`3. Luồng: ${stream}`);
+    const code = await invoke("probe", { url: stream, referer: h.referer || originOf(from), userAgent: h.user_agent || browserUA });
+    say(code < 400 ? `   Máy chủ trả lời ${code}: ổn` : `   HỎNG: máy chủ trả lỗi ${code}${code === 403 ? ", thử tích Gửi Referer riêng" : ""}`);
+  } catch (e) { say("   HỎNG: " + (e.message ?? e)); }
+  finally { if (n === checkSeq) { $("sCheck").disabled = false; $("sCopy").hidden = false; } }
+}
+$("sCheck").onclick = () => { if ($("sList").reportValidity()) checkSource(); };
+$("sCopy").onclick = () => navigator.clipboard.writeText($("sReport").textContent).then(() => { $("sCopy").textContent = "Đã sao chép"; setTimeout(() => { $("sCopy").textContent = "Sao chép kết quả"; }, 1500); }).catch(() => getSelection().selectAllChildren($("sReport")));
+
 $("srcAdd").onclick = () => editSource(null);
 $("srcEdit").onclick = () => editSource(source());
 
@@ -611,13 +681,15 @@ function start(item, resume = 0, retried = false, queue = play?.queue ?? [], ski
     time: 0, duration: 0, retriedAt: retried ? Date.now() : same?.retriedAt ?? 0 };
   notice(""); $("toWeb").hidden = false; bar(true); draw(); nav();
   if (item.mode === "web") return openWeb();
-  if (!isDirect(item.url)) findSubs(play);
+  if (!isDirect(item.url) && !item.page) findSubs(play);
   for (const u of item.subs ?? []) addSub(play, u);
+  // Link lấy từ trang web thường có hạn: quá 10 phút thì GET lại trang để lấy link mới.
+  if (item.page && !(item.stream && !skipStream && Date.now() - item.got < 600000)) return readPage(play, skipStream && !retried && item.stream);
   if (item.stream && !skipStream && item.stream !== item.url) {
     // API đã cho sẵn link m3u8: phát thẳng, khỏi mở trang embed.
     play.viaStream = true;
     invoke("embed_close", { id: playId }).catch(() => {});
-    return playMpv({ url: item.stream, referer: item.referer || new URL(item.url).origin + "/" });
+    return playMpv({ url: item.stream, referer: item.referer || originOf(item.from || item.url) });
   }
   if (isDirect(item.url)) {
     invoke("embed_close", { id: playId }).catch(() => {});
@@ -651,6 +723,23 @@ function sendSubs(p) {
   }
 }
 listen("sub-found", ({ payload }) => { if (play?.id === payload.id) addSub(play, payload.url); });
+
+/** Tập phim của nguồn trang web: thử đọc link bằng GET, không được mới mở trang ngầm. `bad` là link vừa phát lỗi. */
+async function readPage(p, bad = "") {
+  const i = p.item;
+  message("Đang đọc trang " + host(i.url) + "…");
+  place();
+  invoke("embed_close", { id: p.id }).catch(() => {}); invoke("mpv_stop", { id: p.id });
+  let r = null;
+  try { r = await Site.resolve(i.url, siteGet(i.referer, i.user_agent, i.url), { eps: false }); } catch { /* Trang chặn GET: để WebView thử. */ }
+  if (play !== p) return;
+  const s = r?.streams.find((x) => x.url !== bad);
+  if (!s) return sniff();
+  for (const u of r.subs) addSub(p, u);
+  i.stream = s.url; i.from = r.page; i.got = Date.now();
+  p.viaPage = true;
+  playMpv({ url: s.url, referer: i.referer || originOf(r.page) });
+}
 
 async function sniff() {
   const p = play;
@@ -762,6 +851,8 @@ listen("embed-error", ({ payload }) => {
 
 /** Luồng lỗi: link có hạn thì lấy lại một lần, không được nữa thì dùng trang web. */
 function recover(p) {
+  // Link đọc được bằng GET không phát được: mở trang ngầm để trang tự tải luồng.
+  if (p.viaPage && !p.loaded) { p.viaPage = false; p.stage = "sniff"; bar(true); return sniff(); }
   if (p.viaStream) return start(p.item, p.duration ? p.time : p.resume, false, p.queue, true);
   const direct = isDirect(p.item.url);
   if (p.loaded && !direct && Date.now() - p.retriedAt > 60000) {

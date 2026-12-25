@@ -4,3 +4,4 @@
 /ios/web/
 /ios/*.xcodeproj/
 /ios/Info.plist
+/node_modules/

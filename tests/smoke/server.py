@@ -34,6 +34,21 @@ class H(http.server.BaseHTTPRequestHandler):
                     <div class="list-top-movie-item-info"><span class="list-top-movie-item-vn">Phim web {i}</span><span class="list-top-movie-item-view">View: 636,958</span></div>
                 </a></li>"""
             return self.out("<!doctype html><html><body><a href='/'><img src='/logo.png'></a><ul>" + "".join(li(i) for i in range(n * 12 - 11, n * 12 + 1)) + "</ul><ul id=hot>" + li(1) + "</ul><a href='/web/page/2/'>2</a></body></html>", "text/html")
+        # Kiểu khó hơn: class không gợi ý, ?trang=2, trang giới thiệu > trang xem > iframe khác tên miền có mã nén.
+        q = dict(U.parse_qsl(U.urlparse(self.path).query))
+        if p == "/kho":
+            n = int(q.get("trang", 1))
+            it = lambda i: f"""<div class="flex p-2"><a href="/kho-phim/{i}"><img src="/loading.gif" data-src="/poster.jpg?k{i}"><span>Tập 3/3</span></a><div><a href="/the-loai/hai">Hài</a><a class="text-sm" href="/kho-phim/{i}">Phim khó {i}</a></div></div>"""
+            hot = "".join(f"<li><a href='/kho-phim/9{i}' title='Hot {i}'><img src='/poster.jpg?h{i}'></a></li>" for i in range(20))
+            pg = "".join(f"<a href='/kho?trang={i}'>{i}</a>" for i in range(1, 4) if i != n) + (f"<a href='/kho?trang={n + 1}'>›</a>" if n < 3 else "")
+            return self.out("<!doctype html><html><body><div class='grid'>" + "".join(it(i) for i in range(n * 12 - 11, n * 12 + (1 if n < 3 else -8))) + f"</div><aside><ul>{hot}</ul></aside><div class='pagination'>{pg}</div></body></html>", "text/html")
+        if p.startswith("/kho-phim/"): return self.out(f"<html><body><h1>Phim</h1><a href='/kho-xem/{p[10:]}/tap-1'>Xem phim</a></body></html>", "text/html")
+        if p.startswith("/kho-xem/"):
+            b = p.rsplit("/", 1)[0]
+            return self.out("<html><body><iframe src='//localhost:" + str(P) + "/kho-player?v=1' allowfullscreen></iframe><h4>Vietsub</h4><div class='sv'>" + "".join(f"<a href='{b}/tap-{k}'>{k}</a>" for k in (1, 2, 3)) + "</div></body></html>", "text/html")
+        if p == "/kho-player":
+            if not ref.startswith(B): return self.out("", "text/html", 403)
+            return self.out(f"""<html><body><script>eval(function(p,a,c,k,e,d){{return p}}('0.1({{2:"3://4.0.0.5:{P}/6/7.8"}})',9,9,'0|setup|file|http|127|1|hls|master|m3u8'.split('|'),0,{{}}))</script></body></html>""", "text/html")
         if p.startswith("/phim-web-"):
             b64 = base64.b64encode(f"{B}/hls/master.m3u8".encode()).decode()
             src = f'file: window.atob("{b64}")' if p != "/phim-web-2.html" else "file: giaiMa()"
@@ -46,7 +61,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if p.startswith("/embed/"): return self.out(f"<!doctype html><title>e</title><body style='margin:0'><iframe src='{B}/player' width=100% height=400 allow=autoplay></iframe>", "text/html")
         if p == "/player": return self.out("<!doctype html><meta charset=utf-8><body style='background:#234;color:#fff'>Trình phát của trang<br><video controls muted playsinline></video><script>const subtitleUrl = `" + B + "/subtitle.vtt`;const v=document.querySelector('video');if(v.canPlayType('application/vnd.apple.mpegurl'))v.src='/hls/master.m3u8';else fetch('/hls/master.m3u8').then(r=>r.text())</script>", "text/html")
         f = os.path.join(DIR, os.path.basename(p))
-        if p.startswith("/hls/") and not ref.startswith(B): return self.out("thiếu referer", "text/plain", 403)
+        if p.startswith("/hls/") and not ref.startswith((A, B)): return self.out("thiếu referer", "text/plain", 403)
         if not os.path.isfile(f): return self.out("", "text/plain", 404)
         ct = {"m3u8": "application/vnd.apple.mpegurl", "ts": "video/mp2t", "vtt": "text/vtt", "jpg": "image/jpeg"}.get(p.rsplit(".", 1)[-1], "application/octet-stream")
         self.out(open(f, "rb").read(), ct)

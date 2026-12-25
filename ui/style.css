@@ -99,3 +99,6 @@ body.fs #bar.lite{display:none}
 #mute .off,#mute.muted .on{display:none}
 #mute.muted .off{display:inline}
 body.nosearch #searchBox{display:none}
+#sTest{display:flex;gap:8px;margin-top:14px}
+#sReport{margin:10px 0 0;padding:10px;max-height:240px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px;font:12px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+dialog{max-height:92vh;overflow:auto}

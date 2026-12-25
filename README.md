@@ -21,11 +21,17 @@ App nhớ vị trí từng tập và tự phát tiếp từ chỗ cũ. Xem quá 
 
 ## Nguồn là trang web
 
-Dán thẳng link trang danh sách phim vào **Thêm nguồn**. App tải HTML bằng yêu cầu GET thường và lấy mọi link có kèm ảnh.
+Dán thẳng link trang danh sách phim vào **Thêm nguồn**. App tải HTML bằng GET thường, không chạy script của trang.
 
-- Trang kế tiếp theo kiểu `/page/2/`. Kiểu khác thì viết `{page}` vào chỗ số trang.
-- Trong trang phim, app tìm link m3u8 viết thẳng hoặc giấu trong `atob("...")`. Không thấy thì mới mở trang ngầm để bắt luồng.
-- Lấy lẫn cả mục không phải phim thì điền **Mẫu mục phim** bằng bộ chọn CSS, ví dụ `li.list-top-movie-item`.
+- **Danh sách:** tìm khối lặp lại có ảnh, tên và link, không phụ thuộc tên class. Không có thì đọc dữ liệu JSON trong trang (JSON-LD, `__NEXT_DATA__`).
+- **Trang kế tiếp:** theo link phân trang trong HTML. Không thấy thì thử `/page/2/`. Viết `{page}` vào link để tự chỉ định.
+- **Link phim:** đi qua nút Xem phim và iframe (tối đa 6 lượt GET), giải base64 nhiều lớp, mã hoá `%2F` và mã nén `eval(p,a,c,k,e,d)`. Không thấy thì mới mở trang ngầm để bắt luồng.
+- **Mẫu mục phim:** bộ chọn CSS, ví dụ `li.list-top-movie-item`, chỉ cần khi app nhận sai khối.
+- **Kiểm tra nguồn:** nút trong hộp sửa nguồn, cho biết nhận được gì và hỏng ở bước nào.
+
+Phần nhận dạng nằm ở `ui/site.js`. Gặp trang bị sai thì thêm HTML rút gọn của nó vào `tests/site.test.js` rồi mới sửa:
+
+    npm install --no-save jsdom && node tests/site.test.js
 
 ## Phụ đề
 
