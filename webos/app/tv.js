@@ -43,7 +43,8 @@ const service = new Promise((ok, no) => {
     if (!r.port) return no(new Error(r.errorText || "Dịch vụ nền không chạy"));
     base = `http://127.0.0.1:${r.port}/${r.token}`; nodeVersion = r.node || "bản cũ"; ok(base);
   };
-  b.call("luna://vn.embedlist.tv.service/start", JSON.stringify({ subscribe: true }));
+  // Để giao diện hiện xong rồi mới gọi dịch vụ.
+  setTimeout(() => b.call("luna://vn.embedlist.tv.service/start", JSON.stringify({ subscribe: true })), 500);
   setTimeout(() => no(new Error("Dịch vụ nền không trả lời")), 15000);
 });
 service.catch(() => {});
@@ -443,7 +444,7 @@ function importText(text, as) {
 }
 function aboutScreen() {
   const root = el("div", "page"), p = el("p");
-  const draw = (state) => { p.textContent = `Embed List 0.7.2\nChromium ${window.boot.chrome}\nDịch vụ nền: ${state}\nHLS của tivi: ${video.canPlayType("application/vnd.apple.mpegurl") || "không"} · hls.js: ${window.Hls?.isSupported() ? "có" : "không"}\nNguồn: ${data.sources.length} · Mục: ${data.items.length}\n${navigator.userAgent}\n\nLỗi gần đây:\n${[...window.boot.errors, ...log].slice(-10).join("\n") || "không có"}`; };
+  const draw = (state) => { p.textContent = `Embed List 0.7.3\nChromium ${window.boot.chrome}\nDịch vụ nền: ${state}\nHLS của tivi: ${video.canPlayType("application/vnd.apple.mpegurl") || "không"} · hls.js: ${window.Hls?.isSupported() ? "có" : "không"}\nNguồn: ${data.sources.length} · Mục: ${data.items.length}\n${navigator.userAgent}\n\nLỗi gần đây:\n${[...window.boot.errors, ...log].slice(-10).join("\n") || "không có"}`; };
   draw("đang hỏi…"); service.then(() => draw("chạy, Node " + nodeVersion), (e) => draw(e.message));
   root.append(el("h1", "", "Thông tin để báo lỗi"), p, button("Xong", back, "btn main"));
   return { root };

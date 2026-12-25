@@ -13,7 +13,7 @@ fs.cpSync(path.join(here, "service"), path.join(out, "service"), { recursive: tr
 fs.writeFileSync(path.join(out, "service/ca.json"), JSON.stringify(tls.rootCertificates));
 for (const f of ["appinfo.json", "index.html", "tv.css", "icon.png", "largeIcon.png"]) fs.copyFileSync(path.join(here, "app", f), path.join(out, "app", f));
 // Hạ cú pháp xuống mức Chromium 68 của webOS 5 hiểu được.
-const js = { "boot.js": "webos/app/boot.js", "polyfill.js": "webos/app/polyfill.js", "tv.js": "webos/app/tv.js", "api.js": "ui/api.js", "site.js": "ui/site.js", "core.js": "ios/web-src/core.js" };
+const js = { "polyfill.js": "webos/app/polyfill.js", "tv.js": "webos/app/tv.js", "api.js": "ui/api.js", "site.js": "ui/site.js", "core.js": "ios/web-src/core.js" };
 for (const [name, from] of Object.entries(js)) {
   let code = fs.readFileSync(path.join(root, from), "utf8");
   // Bọc lại để các tên như top, open, focus không đụng với của trình duyệt.
