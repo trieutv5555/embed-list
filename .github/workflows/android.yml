@@ -1,4 +1,5 @@
-# Một APK cho điện thoại và tivi Android. Không tự chạy khi đẩy mã.
+# Một APK cho điện thoại và tivi Android.
+# Bấm chạy tay, hoặc trên nhánh android: commit có chữ [build] thì build và chạy thử.
 name: Build Android
 
 on:
@@ -9,12 +10,18 @@ on:
         type: boolean
         default: false
   workflow_call:
+  push:
+    branches: [android]
 
 permissions:
   contents: read
 
+env:
+  TEST: ${{ inputs.test || github.event_name == 'push' }}
+
 jobs:
   android:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[build]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,16 +40,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: EmbedList-Android, path: dist, if-no-files-found: error }
       - name: Bản chạy thử
-        if: inputs.test
+        if: env.TEST == 'true'
         run: |
           TV_TEST=1 node android/prepare.mjs
           gradle -p android --no-daemon -q assembleDebug
       - uses: actions/upload-artifact@v4
-        if: inputs.test
+        if: env.TEST == 'true'
         with: { name: debug, path: android/app/build/outputs/apk/debug/app-debug.apk, retention-days: 3 }
 
   test:
-    if: inputs.test
+    if: inputs.test || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build]'))
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 30
