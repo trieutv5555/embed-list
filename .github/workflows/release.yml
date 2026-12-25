@@ -1,4 +1,4 @@
-# Gắn bản build đã có vào release, không build lại. Chạy bằng tay trong tab Actions.
+# Bấm một lần là xong: commit này đã có bản build thì gắn luôn, chưa có mới build.
 name: Phát hành
 
 on:
@@ -9,28 +9,59 @@ permissions:
   actions: read
 
 jobs:
+  find:
+    runs-on: ubuntu-latest
+    outputs:
+      win: ${{ steps.f.outputs.win }}
+      ios: ${{ steps.f.outputs.ios }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - id: f
+        run: |
+          # File của nhánh thử nghiệm mang tên Beta nên chỉ phát hành từ main.
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Chỉ phát hành từ nhánh main."; exit 1; }
+          V=$(gh api "repos/$GH_REPO/contents/src-tauri/tauri.conf.json?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' | jq -r .version)
+          if gh api "repos/$GH_REPO/releases/tags/v$V" --silent 2>/dev/null; then echo "::error::Đã có bản v$V. Tăng số phiên bản trước."; exit 1; fi
+          last() { gh api "repos/$GH_REPO/actions/workflows/$1/runs?branch=main&status=success&head_sha=$GITHUB_SHA&per_page=1" -q '.workflow_runs[0].id // ""'; }
+          echo "win=$(last build.yml)" >> "$GITHUB_OUTPUT"
+          echo "ios=$(last ios.yml)" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: find
+    if: needs.find.outputs.win == ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+
+  ios:
+    needs: find
+    if: needs.find.outputs.ios == ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ios.yml
+
   release:
+    needs: [find, windows, ios]
+    if: ${{ !cancelled() && needs.find.result == 'success' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Lấy bản build mới nhất
+      - name: Lấy file
         run: |
-          last() { gh run list -w "$1" -b main -s success -L 1 --json databaseId,headSha -q '.[0] | "\(.databaseId) \(.headSha)"'; }
-          read -r WIN SHA <<< "$(last 'Build Windows')"
-          read -r IOS IOS_SHA <<< "$(last 'Build iOS')"
-          version() { gh api "repos/$GH_REPO/contents/src-tauri/tauri.conf.json?ref=$1" -H 'Accept: application/vnd.github.raw' | jq -r .version; }
-          V=$(version "$SHA"); VI=$(version "$IOS_SHA")
-          echo "Windows $V ($SHA), iOS $VI ($IOS_SHA)"
-          [ "$V" = "$VI" ] || { echo "::error::Hai bản khác phiên bản: Windows $V, iOS $VI. Chờ build xong rồi chạy lại."; exit 1; }
-          gh run download "$WIN" -n EmbedList -D files
-          gh run download "$IOS" -n EmbedList-iOS -D files
+          gh run download "${WIN:-$GITHUB_RUN_ID}" -n EmbedList -D files
+          gh run download "${IOS:-$GITHUB_RUN_ID}" -n EmbedList-iOS -D files
           find files -type f -exec ls -la {} +
-          echo "V=$V" >> "$GITHUB_ENV"; echo "SHA=$SHA" >> "$GITHUB_ENV"
+        env:
+          WIN: ${{ needs.find.outputs.win }}
+          IOS: ${{ needs.find.outputs.ios }}
 
       - name: Tạo release
         run: |
+          V=$(gh api "repos/$GH_REPO/contents/src-tauri/tauri.conf.json?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' | jq -r .version)
           printf '%s\n' \
             '**Windows**' \
             '- `EmbedList-setup.exe`: bộ cài' \
@@ -38,6 +69,5 @@ jobs:
             '' 'Cả hai đã kèm mpv.' '' \
             '**iPhone, iPad (iOS 15 trở lên)**' \
             '- `EmbedList.ipa`: chưa ký, cài bằng Sideloadly hoặc AltStore' \
-            '' "Build từ commit ${SHA:0:7}." > notes.md
-          # Token của Actions không được gắn tag vào commit cũ có workflow khác, nên dùng commit hiện tại.
+            '' "Build từ commit ${GITHUB_SHA:0:7}." > notes.md
           gh release create "v$V" $(find files -type f) --target "$GITHUB_SHA" --title "Embed List $V" --notes-file notes.md

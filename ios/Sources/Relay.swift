@@ -15,10 +15,14 @@ final class Relay: @unchecked Sendable {
 
     // MARK: Nhận dạng
 
+    static func isImage(_ b: [UInt8]) -> Bool {
+        let magic: [[UInt8]] = [[0x89, 0x50, 0x4E, 0x47], [0xFF, 0xD8, 0xFF], Array("GIF8".utf8), Array("BM".utf8), Array("RIFF".utf8)]
+        return magic.contains { b.starts(with: $0) }
+    }
+
     /// Số byte ảnh giả đứng trước video MPEG-TS. Gói TS dài 188 byte, gói nào cũng mở đầu bằng 0x47.
     static func fakeImage(_ b: [UInt8]) -> Int? {
-        let magic: [[UInt8]] = [[0x89, 0x50, 0x4E, 0x47], [0xFF, 0xD8, 0xFF], Array("GIF8".utf8), Array("BM".utf8), Array("RIFF".utf8)]
-        guard b.count > 377, magic.contains(where: { b.starts(with: $0) }) else { return nil }
+        guard b.count > 377, isImage(b) else { return nil }
         // Ảnh giả luôn nhỏ, không cần tìm hết cả file.
         for i in 1..<min(b.count - 376, 256 << 10) where b[i] == 0x47 && b[i + 188] == 0x47 && b[i + 376] == 0x47 { return i }
         return nil
@@ -40,30 +44,54 @@ final class Relay: @unchecked Sendable {
         return r
     }
 
-    /// Luồng này có giấu video trong ảnh không: xem đoạn đầu tiên của danh sách.
-    static func needed(_ url: URL, _ headers: [String: String], _ cookies: [HTTPCookie]) async -> Bool {
-        var link = url
+    enum Kind { case other, hls, fake }
+
+    /// Đuôi quen thuộc của file phim, không cần xem nội dung.
+    static func plainFile(_ url: URL) -> Bool {
+        ["mpd", "mp4", "mkv", "webm", "flv", "ts", "mov", "m4v"].contains(url.pathExtension.lowercased())
+    }
+
+    /// Trang dẫn tới + hai phần cuối tên miền: kho phim hay đổi tên máy con nhưng cách giấu thì như nhau.
+    static func site(_ url: URL, _ headers: [String: String]) -> String {
+        let from = headers["Referer"].flatMap { URL(string: $0)?.host } ?? ""
+        return from + " " + (url.host ?? "").split(separator: ".").suffix(2).joined(separator: ".")
+    }
+
+    /// Xem luồng là gì trong một lượt: danh sách phát rồi vài KB của đoạn đầu tiên.
+    static func inspect(_ url: URL, _ headers: [String: String], _ cookies: [HTTPCookie]) async -> Kind {
+        var link = url, kind = Kind.other
         for _ in 0..<3 {
             var r = request(link, headers, cookies)
             r.timeoutInterval = 8
-            guard let (bytes, res) = try? await URLSession.shared.bytes(for: r) else { return false }
+            guard let (bytes, res) = try? await URLSession.shared.bytes(for: r) else { return kind }
             defer { bytes.task.cancel() }
-            guard let http = res as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return false }
+            guard let http = res as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return kind }
             var b: [UInt8] = []
+            var next: URL?
             do {
                 for try await x in bytes {
                     b.append(x)
-                    // Danh sách phát thì chỉ cần tới link đầu tiên, 64 KB là thừa.
-                    if b.count >= 65536 || (b.count == 4096 && !isHLS(b) && fakeImage(b) != nil) { break }
+                    // Danh sách phát: dừng ngay khi thấy link đầu tiên. File khác: 4 KB, ảnh thì tới 64 KB.
+                    if x == 10, isHLS(b) {
+                        next = firstLink(b, http.url ?? link)
+                        if next != nil { break }
+                    }
+                    if b.count >= 65536 || (b.count >= 4096 && b.count % 4096 == 0 && !isHLS(b) && (!isImage(b) || fakeImage(b) != nil)) { break }
                 }
-            } catch { return false }
-            guard isHLS(b) else { return fakeImage(b) != nil }
-            let lines = String(decoding: b, as: UTF8.self).components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard let first = lines.first(where: { !$0.isEmpty && !$0.contains("#EXT") && !$0.hasPrefix("#") }),
-                  let next = URL(string: first, relativeTo: http.url ?? link)?.absoluteURL else { return false }
-            link = next
+            } catch { return kind }
+            guard isHLS(b) else { return kind == .hls && fakeImage(b) != nil ? .fake : kind }
+            kind = .hls
+            guard let to = next ?? firstLink(b + [10], http.url ?? link) else { return kind }
+            link = to
         }
-        return false
+        return kind
+    }
+
+    /// Link trong dòng vừa đọc xong, nếu dòng đó không phải chú thích.
+    private static func firstLink(_ b: [UInt8], _ base: URL) -> URL? {
+        let line = b.dropLast().split(separator: 10, omittingEmptySubsequences: false).last ?? []
+        let t = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty || t.contains("#EXT") || t.hasPrefix("#") ? nil : URL(string: t, relativeTo: base)?.absoluteURL
     }
 
     // MARK: Chạy

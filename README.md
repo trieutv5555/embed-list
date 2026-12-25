@@ -39,18 +39,18 @@ App tìm link `.vtt`, `.srt`, `.ass` trong mã trang embed (ví dụ `const subt
 
 ## Build bằng GitHub Actions
 
-Đưa toàn bộ mã nguồn lên một repo, kể cả thư mục `.github`. Vào tab **Actions**, mở lần chạy **Build Windows** mới nhất và tải `EmbedList`:
+Đưa toàn bộ mã nguồn lên một repo, kể cả thư mục `.github`. Đẩy mã lên không tự build. Vào tab **Actions**, chọn **Build Windows**, bấm **Run workflow**, xong thì tải `EmbedList`:
 
 - `EmbedList-setup.exe`: bản cài đặt
 - `EmbedList-portable.zip`: giải nén là chạy
 
-Muốn đăng lên trang Releases thì chạy workflow **Phát hành**. Nó lấy bản build thành công gần nhất của Windows và iOS, không build lại.
+Muốn đăng lên trang Releases thì chạy workflow **Phát hành**. Commit đó đã build rồi thì nó gắn file luôn, chưa có thì tự build Windows và iOS trước. Nhớ tăng số phiên bản trong `tauri.conf.json`, `Cargo.toml` và `ios/project.yml`.
 
 ## Bản iOS (iPhone, iPad từ iOS 15)
 
 Dùng chung giao diện trong `ui/` với bản Windows. Thư mục `ios/` có phần Swift cho trình phát (AVPlayer), trang embed và lưu file.
 
-1. Trong tab **Actions**, mở lần chạy **Build iOS** và tải `EmbedList-iOS` để lấy `EmbedList.ipa`.
+1. Trong tab **Actions**, chạy **Build iOS** rồi tải `EmbedList-iOS` để lấy `EmbedList.ipa`.
 2. File này chưa ký. Cài bằng Sideloadly hoặc AltStore với Apple ID của bạn. Tài khoản miễn phí phải ký lại sau 7 ngày.
 3. Trên iPhone, vào Cài đặt > Cài đặt chung > VPN và Quản lý thiết bị để tin cậy tài khoản, và bật Chế độ nhà phát triển nếu máy yêu cầu.
 

@@ -182,22 +182,6 @@ async fn probe(url: String, referer: String, user_agent: String) -> Res<u16> {
     Ok(request(http_url(&url)?, &user_agent, &referer, "*/*").await?.status().as_u16())
 }
 
-/// Luồng HLS mang đuôi lạ. FFmpeg mới không nhận nếu máy chủ cũng khai sai kiểu, nên phải báo trước cho mpv.
-async fn disguised_hls(s: &Stream) -> bool {
-    let Some(url) = sniff::odd_name(&s.url).then(|| http_url(&s.url).ok()).flatten() else { return false };
-    let head = async {
-        let mut res = request(url, &s.user_agent, &s.referer, "*/*").await.ok()?;
-        let mut b = Vec::new();
-        // Chỉ đọc vài byte đầu rồi ngắt.
-        while b.len() < 16 {
-            b.extend_from_slice(&res.chunk().await.ok()??);
-        }
-        Some(b)
-    };
-    // Danh sách rất ngắn vẫn dài hơn 16 byte nên hết dữ liệu sớm nghĩa là không phải HLS.
-    tokio::time::timeout(Duration::from_secs(8), head).await.ok().flatten().is_some_and(|b| sniff::is_hls(&b))
-}
-
 async fn download(url: Url, user_agent: &str, referer: &str, accept: &str, max: usize) -> Res<Vec<u8>> {
     body(request(url, user_agent, referer, accept).await?, max).await
 }
@@ -416,20 +400,37 @@ async fn embed_close(app: AppHandle, st: State<'_, App>, id: u64) -> Res<()> {
 
 // ---------- mpv ----------
 
-#[tauri::command]
-async fn mpv_play(app: AppHandle, st: State<'_, App>, id: u64, mut stream: Stream, start: f64, volume: f64) -> Res<()> {
-    http_url(&stream.url)?;
-    let mut hls = disguised_hls(&stream).await;
-    let mut relay = None;
-    if (hls || stream.url.to_ascii_lowercase().contains(".m3u8")) && relay::needed(&stream).await {
-        let r = relay::start(&stream).await.map_err(err)?;
-        // Trạm tự gửi Referer, Cookie tới nguồn; mpv chỉ nói chuyện với trạm.
-        stream = Stream { url: r.url.clone(), ..Default::default() };
-        (hls, relay) = (false, Some(r));
+/// Giữ sự kiện của mpv lại trong lúc còn kiểm tra ảnh giả, để lỗi của lần mở thử không lọt ra giao diện.
+#[derive(Default)]
+struct Held {
+    events: Option<Vec<Value>>,
+    first: Option<f64>,
+}
+
+impl Held {
+    /// Trả về những sự kiện được gửi đi ngay.
+    fn pass(&mut self, v: Value) -> Vec<Value> {
+        let Some(q) = self.events.as_mut() else { return vec![v] };
+        let at = if v["name"] == "time-pos" { v["data"].as_f64() } else { None };
+        q.push(v);
+        // Hình đã chạy thật thì khỏi chờ kết quả kiểm tra.
+        match (at, self.first) {
+            (Some(t), Some(first)) if t - first >= 1.0 => self.events.take().unwrap_or_default(),
+            (Some(t), None) => {
+                self.first = Some(t);
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
     }
+}
+
+/// Mở một mpv mới cho luồng này. Trả về số thứ tự, hoặc None nếu người dùng đã chuyển sang mục khác.
+async fn launch(app: &AppHandle, id: u64, stream: &Stream, start: f64, volume: f64, hls: bool, relay: Option<relay::Relay>, held: Arc<Mutex<Held>>) -> Res<Option<u64>> {
+    let st = app.state::<App>();
     let mut slot = st.mpv.lock().await;
     if stale(&st.mpv_seq, id) {
-        return Ok(());
+        return Ok(None);
     }
     // Mỗi lần phát dùng một tiến trình mới: không lẫn sự kiện và header của video trước.
     let gen = st.mpv_gen.fetch_add(1, Ordering::SeqCst) + 1;
@@ -444,11 +445,14 @@ async fn mpv_play(app: AppHandle, st: State<'_, App>, id: u64, mut stream: Strea
     let mut m = Mpv::start(mpv::locate(app.path().resource_dir().ok()), wid, volume, move |mut v| {
         if current.load(Ordering::SeqCst) == gen {
             v["id"] = json!(id);
-            notify(&app2, "mpv", v);
+            let mut held = held.lock().unwrap();
+            for v in held.pass(v) {
+                notify(&app2, "mpv", v);
+            }
         }
     })
     .await?;
-    for c in mpv::load_commands(&stream, start, hls) {
+    for c in mpv::load_commands(stream, start, hls) {
         m.send(c);
     }
     if !m.alive() {
@@ -456,6 +460,63 @@ async fn mpv_play(app: AppHandle, st: State<'_, App>, id: u64, mut stream: Strea
     }
     m.relay = relay;
     *slot = Some(m);
+    Ok(Some(gen))
+}
+
+/// Phát qua trạm: trạm tự gửi Referer, Cookie tới nguồn, mpv chỉ nói chuyện với trạm.
+async fn launch_relayed(app: &AppHandle, id: u64, stream: &Stream, start: f64, volume: f64) -> Res<()> {
+    let r = relay::start(stream).await.map_err(err)?;
+    let local = Stream { url: r.url.clone(), ..Default::default() };
+    launch(app, id, &local, start, volume, false, Some(r), Arc::default()).await.map(|_| ())
+}
+
+#[tauri::command]
+async fn mpv_play(app: AppHandle, id: u64, stream: Stream, start: f64, volume: f64) -> Res<()> {
+    http_url(&stream.url)?;
+    let odd = sniff::odd_name(&stream.url);
+    let m3u8 = stream.url.to_ascii_lowercase().contains(".m3u8");
+    if (odd || m3u8) && relay::known(&stream) {
+        return launch_relayed(&app, id, &stream, start, volume).await;
+    }
+    if odd {
+        // Đuôi lạ thì phải biết là gì trước, FFmpeg mới không tự nhận ra HLS.
+        let kind = relay::inspect(&stream).await;
+        if kind == relay::Kind::Fake {
+            relay::remember(&stream);
+            return launch_relayed(&app, id, &stream, start, volume).await;
+        }
+        return launch(&app, id, &stream, start, volume, kind == relay::Kind::Hls, None, Arc::default()).await.map(|_| ());
+    }
+    if !m3u8 {
+        return launch(&app, id, &stream, start, volume, false, None, Arc::default()).await.map(|_| ());
+    }
+    // Hầu hết luồng m3u8 là bình thường: mở luôn, vừa phát vừa kiểm tra.
+    let held = Arc::new(Mutex::new(Held { events: Some(Vec::new()), first: None }));
+    let Some(gen) = launch(&app, id, &stream, start, volume, false, None, held.clone()).await? else { return Ok(()) };
+    tauri::async_runtime::spawn(async move {
+        let fake = relay::inspect(&stream).await == relay::Kind::Fake;
+        if app.state::<App>().mpv_gen.load(Ordering::SeqCst) != gen {
+            return;
+        }
+        {
+            let mut h = held.lock().unwrap();
+            let Some(events) = h.events.take() else { return };
+            if !fake {
+                for v in events {
+                    notify(&app, "mpv", v);
+                }
+                return;
+            }
+            // Bỏ hết sự kiện của lần mở thử, kể cả những cái còn đến sau.
+            h.events = Some(Vec::new());
+            h.first = Some(f64::MAX);
+        }
+        relay::remember(&stream);
+        notify(&app, "mpv", json!({ "id": id, "event": "reopen" }));
+        if launch_relayed(&app, id, &stream, start, volume).await.is_err() {
+            notify(&app, "mpv", json!({ "id": id, "event": "end-file", "reason": "error" }));
+        }
+    });
     Ok(())
 }
 
@@ -572,4 +633,20 @@ fn main() {
                 });
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn holds_events_until_picture_moves() {
+        let at = |t: f64| json!({ "event": "property-change", "name": "time-pos", "data": t });
+        let mut h = Held { events: Some(Vec::new()), first: None };
+        assert!(h.pass(json!({ "event": "file-loaded" })).is_empty());
+        assert!(h.pass(at(60.0)).is_empty() && h.pass(at(60.5)).is_empty());
+        assert_eq!(h.pass(at(61.2)).len(), 4);
+        assert_eq!(h.pass(at(61.6)).len(), 1);
+        assert_eq!(Held::default().pass(at(0.0)).len(), 1);
+    }
 }

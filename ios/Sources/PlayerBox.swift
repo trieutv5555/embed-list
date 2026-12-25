@@ -21,6 +21,8 @@ final class PlayerBox: NSObject {
     private var notes: [NSObjectProtocol] = []
     private var timer: Any?
     private var relay: Relay?
+    private var kinds: [String: Relay.Kind] = [:]
+    private var site = ""
 
     init(host: MainController) {
         self.host = host
@@ -74,19 +76,28 @@ final class PlayerBox: NSObject {
         let headers = a.raw["headers"] as? [String: String] ?? [:]
         var options: [String: Any] = ["AVURLAssetHTTPHeaderFieldsKey": headers, AVURLAssetHTTPCookiesKey: cookies]
         var link = url
-        let disguised = await Net.disguisedHLS(url, headers)
-        if disguised || url.path.lowercased().contains(".m3u8"), await Relay.needed(url, headers, cookies) {
-            // Trạm tự gửi Referer, Cookie tới nguồn.
-            let r = try Relay(headers, cookies)
-            let local = try await r.start(url)
-            guard mine == id else { return r.stop() }
-            relay = r
-            link = local
-        } else if disguised {
-            if #available(iOS 17.0, *) {
-                options[AVURLAssetOverrideMIMETypeKey] = "application/vnd.apple.mpegurl"
-            } else {
-                options["AVURLAssetOutOfBandMIMETypeKey"] = "application/vnd.apple.mpegurl"
+        if !Relay.plainFile(url) {
+            // Nhớ theo trang để các phim sau khỏi kiểm tra lại; phát lỗi thì quên đi (xem `ended`).
+            site = Relay.site(url, headers)
+            let kind: Relay.Kind
+            if let k = kinds[site] { kind = k } else {
+                kind = await Relay.inspect(url, headers, cookies)
+                if kind != .other { kinds[site] = kind }
+            }
+            guard mine == id else { return }
+            if kind == .fake {
+                // Trạm tự gửi Referer, Cookie tới nguồn.
+                let r = try Relay(headers, cookies)
+                let local = try await r.start(url)
+                guard mine == id else { return r.stop() }
+                relay = r
+                link = local
+            } else if kind == .hls, !url.path.lowercased().contains(".m3u8") {
+                if #available(iOS 17.0, *) {
+                    options[AVURLAssetOverrideMIMETypeKey] = "application/vnd.apple.mpegurl"
+                } else {
+                    options["AVURLAssetOutOfBandMIMETypeKey"] = "application/vnd.apple.mpegurl"
+                }
             }
         }
         guard mine == id else { return }
@@ -139,6 +150,7 @@ final class PlayerBox: NSObject {
 
     private func ended(_ reason: String) {
         guard id != 0 else { return }
+        if reason == "error" { kinds[site] = nil }
         send(["event": "end-file", "reason": reason])
     }
 
@@ -195,6 +207,7 @@ final class PlayerBox: NSObject {
 
     func close() {
         id = 0
+        site = ""
         lastSent = -1
         cues = []
         label.text = ""

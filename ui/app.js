@@ -433,13 +433,40 @@ async function browse(fresh = false) {
     const c = await cache.get(f.key);
     if (f !== feed) return;
     f.busy = false;
-    if (c && Date.now() - c.at < KEEP_MS) restore(f, c);
+    if (c && Date.now() - c.at < KEEP_MS) { restore(f, c); checkNew(f, src); }
   }
   more();
 }
 function restore(f, c) {
   Object.assign(f, c, { seen: new Set(c.list.map((m) => m.id)), error: "" });
   draw(); feedStatus();
+}
+function keep(f) {
+  if (f.key) cache.put(f.key, { list: f.list, at: f.at, checked: f.checked, page: f.page, pages: f.pages, total: f.total, end: f.end, html: f.html, next: f.next, block: f.block });
+}
+/** Đang dùng danh sách đã lưu: tải ngầm trang 1 để đưa phim mới lên đầu. Không báo lỗi, vì danh sách cũ vẫn dùng được. */
+async function checkNew(f, src) {
+  if (!f.page || Date.now() - (f.checked ?? f.at) < 10 * 60e3) return;
+  try {
+    const url = MovieApi.sitePage(src.list, 1), got = await getPage(url);
+    const r = got.html ? Site.parseList(got.html, url, { only: src.item, page: 1, key: f.block, detail: src.detail }) : MovieApi.parseList(got.json, url);
+    if (f !== feed || !r.movies.length) return;
+    const top = new Map(r.movies.map((m) => [m.id, m])), fresh = [...top.keys()].filter((id) => !f.seen.has(id)).length;
+    // Cả trang đều mới: ở giữa có thể còn phim chưa biết, tải lại từ đầu mới đủ. Đang xem dở danh sách thì để lần sau.
+    if (fresh === top.size) { if (!movie && !query && !$("list").scrollTop) browse(true); return; }
+    f.list = [...top.values(), ...f.list.filter((m) => !top.has(m.id))];
+    for (const id of top.keys()) f.seen.add(id);
+    f.total = r.total || f.total; f.checked = Date.now();
+    keep(f);
+    // Giữ nguyên phim đang nhìn thấy khi có dòng chèn lên trên.
+    if (movie) { if (listTop) listTop += fresh * 74; }
+    else if (mode() === "movies") {
+      const l = $("list"), at = l.scrollTop;
+      draw(); if (at) { l.scrollTop = at + fresh * rowH(); draw(); }
+    }
+    if (fresh) toast(`Có ${fresh} phim mới`);
+    feedStatus();
+  } catch { /* Mất mạng: vẫn dùng danh sách đã lưu. */ }
 }
 $("refresh").onclick = () => browse(true);
 
@@ -470,7 +497,8 @@ async function more() {
     f.end = !r.movies.length || f.dry >= (q ? 1 : 5) || (q && !f.pages && r.movies.length < 10) || (f.pages > 0 && page >= f.pages)
       // Trang có khung phân trang mà không còn link trang sau nghĩa là đã hết.
       || (f.html && r.pager && !r.next && !src.list.includes("{page}"));
-    if (f.key) cache.put(f.key, { list: f.list, at: f.at, page: f.page, pages: f.pages, total: f.total, end: f.end, html: f.html, next: f.next, block: f.block });
+    if (page === 1) f.checked = Date.now();
+    keep(f);
   } catch (e) {
     if (f !== feed) return;
     // Trang web thường trả 404 khi đã hết trang.
@@ -727,14 +755,32 @@ function sendSubs(p) {
 }
 listen("sub-found", ({ payload }) => { if (play?.id === payload.id) addSub(play, payload.url); });
 
+const findLink = (i) => Site.resolve(i.url, siteGet(i.referer, i.user_agent, i.url), { eps: false }).catch(() => null); // Trang chặn GET: để WebView thử.
+/** Lấy sẵn link của tập sau khi gần hết tập, để chuyển tập gần như không phải chờ. */
+const ahead = new Map();
+function lookAhead(p) {
+  const left = p.duration - p.time;
+  if (p.looked || !p.duration || !p.seekable || left > Math.min(90, p.duration / 4)) return;
+  p.looked = true;
+  const i = neighbour(1);
+  if (!i || i.mode === "web" || !(i.page || isOdd(i.url)) || (i.stream && Date.now() - i.got < 300000)) return;
+  const job = findLink(i).then((r) => {
+    ahead.delete(i.url);
+    const s = r?.streams[0];
+    if (s) { i.stream = s.url; i.from = r.page; i.got = Date.now(); i.subs = [...new Set([...(i.subs ?? []), ...r.subs])]; }
+    return r;
+  });
+  ahead.set(i.url, job);
+}
+
 /** Tập phim của nguồn trang web: thử đọc link bằng GET, không được mới mở trang ngầm. `bad` là link vừa phát lỗi. */
 async function readPage(p, bad = "") {
   const i = p.item;
   message("Đang đọc trang " + host(i.url) + "…");
   place();
   invoke("embed_close", { id: p.id }).catch(() => {}); invoke("mpv_stop", { id: p.id });
-  let r = null;
-  try { r = await Site.resolve(i.url, siteGet(i.referer, i.user_agent, i.url), { eps: false }); } catch { /* Trang chặn GET: để WebView thử. */ }
+  // Tập này có thể đang được lấy sẵn từ tập trước: chờ kết quả đó thay vì tải lại.
+  const r = await (!bad && ahead.get(i.url) || findLink(i));
   if (play !== p) return;
   const s = r?.streams.find((x) => x.url !== bad);
   if (!s) return sniff();
@@ -781,6 +827,11 @@ async function openWeb(why = "") {
   if (had) place(); else await openEmbed(p, false);
 }
 
+/** Trình phát không trả lời thì đổi cách khác, không để màn hình đen mãi. */
+function giveUpAfter(p, ms) {
+  clearTimeout(p.timer);
+  p.timer = setTimeout(() => { if (play === p && p.stage === "mpv" && !p.loaded) recover(p); }, ms);
+}
 async function playMpv(stream) {
   const p = play;
   // Luồng bắt từ trang embed đã có sẵn User-Agent của trang; còn lại dùng của trình duyệt thay cho của mpv.
@@ -795,10 +846,11 @@ async function playMpv(stream) {
   bar(false);
   // Phải tự báo vị trí: chuyển từ dò luồng sang phát không phải lúc nào cũng làm khung đổi cỡ.
   place();
-  // Trình phát không trả lời thì đổi cách khác, không để màn hình đen mãi.
-  p.timer = setTimeout(() => { if (play === p && p.stage === "mpv" && !p.loaded) recover(p); }, 30000);
+  // Hạn chờ rộng cho lúc kiểm tra luồng và khởi động, rồi tính lại từ khi trình phát bắt đầu tải.
+  giveUpAfter(p, 60000);
   try {
     await invoke("mpv_play", { id: p.id, stream, start: p.resume, volume: settings.volume });
+    if (play === p && p.stage === "mpv" && !p.loaded) giveUpAfter(p, 30000);
   } catch (e) {
     if (play !== p) return;
     if (isDirect(p.item.url)) fail(String(e)); else openWeb(String(e) + " Đang xem bằng trang web.");
@@ -890,6 +942,7 @@ listen("mpv", ({ payload: e }) => {
     }
     return;
   }
+  if (e.event === "reopen") return giveUpAfter(p, 30000);
   if (e.event === "exit") return recover(p);
   if (e.event === "end-file") {
     // Máy không có thiết bị âm thanh: mpv vẫn báo "error" dù đã phát hết phim.
@@ -904,7 +957,7 @@ listen("mpv", ({ payload: e }) => {
   }
   const v = e.data;
   switch (e.name) {
-    case "time-pos": if (v != null) { p.time = v; clock(); if (Math.abs(v - (p.trackedAt ?? 0)) >= 5) track(p); } break;
+    case "time-pos": if (v != null) { p.time = v; clock(); lookAhead(p); if (Math.abs(v - (p.trackedAt ?? 0)) >= 5) track(p); } break;
     case "duration": p.duration = v || 0; clock(); break;
     case "pause": p.paused = !!v; $("pause").textContent = v ? "Phát" : "Tạm dừng"; if (v) wake(); break;
     case "volume": if (v != null && !dragging) $("volume").value = v; break;

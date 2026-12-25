@@ -71,8 +71,18 @@ async fn rest(res: &mut reqwest::Response, mut b: Vec<u8>) -> Option<Vec<u8>> {
     Some(b)
 }
 
-/// Luồng này có giấu video trong ảnh không: xem đoạn đầu tiên của danh sách.
-pub async fn needed(s: &Stream) -> bool {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Không phải HLS, hoặc không xem được là gì.
+    Other,
+    Hls,
+    /// HLS mà các đoạn phim nấp sau ảnh giả: phải qua trạm.
+    Fake,
+}
+
+/// Xem luồng là gì trong một lượt: danh sách phát rồi vài KB của đoạn đầu tiên.
+pub async fn inspect(s: &Stream) -> Kind {
+    let kind = std::sync::atomic::AtomicBool::new(false);
     let look = async {
         let mut link = s.url.clone();
         for _ in 0..3 {
@@ -82,6 +92,7 @@ pub async fn needed(s: &Stream) -> bool {
             if !is_hls(&b) {
                 return fake_image(&b);
             }
+            kind.store(true, std::sync::atomic::Ordering::Relaxed);
             let text = rest(&mut res, b).await?;
             let text = String::from_utf8_lossy(&text);
             let first = text.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with(['#', '\u{feff}']))?;
@@ -89,7 +100,32 @@ pub async fn needed(s: &Stream) -> bool {
         }
         None
     };
-    tokio::time::timeout(Duration::from_secs(10), look).await.ok().flatten().is_some()
+    let fake = tokio::time::timeout(Duration::from_secs(10), look).await.ok().flatten().is_some();
+    match (kind.into_inner(), fake) {
+        (true, true) => Kind::Fake,
+        (true, false) => Kind::Hls,
+        _ => Kind::Other,
+    }
+}
+
+/// Trang dẫn tới + hai phần cuối tên miền: kho phim hay đổi tên máy con nhưng cách giấu thì như nhau.
+fn site(s: &Stream) -> String {
+    let host = |u: &str| Url::parse(u).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+    let h = host(&s.url);
+    let tail: Vec<&str> = h.rsplit('.').take(2).collect();
+    format!("{} {}", host(&s.referer), if h.parse::<std::net::IpAddr>().is_ok() { h.clone() } else { tail.join(".") })
+}
+
+/// Các nơi đã gặp ảnh giả từ lúc mở app: lần sau đi thẳng qua trạm.
+fn seen() -> &'static Mutex<std::collections::HashSet<String>> {
+    static SEEN: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
+    SEEN.get_or_init(Mutex::default)
+}
+pub fn known(s: &Stream) -> bool {
+    seen().lock().unwrap().contains(&site(s))
+}
+pub fn remember(s: &Stream) {
+    seen().lock().unwrap().insert(site(s));
 }
 
 #[derive(Default)]
@@ -284,8 +320,11 @@ mod tests {
             }
         });
         let s = Stream { url: format!("http://{at}/a.vl"), referer: "https://goc.test/".into(), ..Default::default() };
-        assert!(needed(&s).await);
-        assert!(!needed(&Stream { referer: String::new(), ..s.clone() }).await);
+        assert_eq!(inspect(&s).await, Kind::Fake);
+        assert_eq!(inspect(&Stream { referer: String::new(), ..s.clone() }).await, Kind::Other);
+        assert!(!known(&s));
+        remember(&s);
+        assert!(known(&s) && !known(&Stream { referer: "https://khac.test/".into(), ..s.clone() }));
         let relay = start(&s).await.unwrap();
         let root = Url::parse(&relay.url).unwrap();
         let text = |u: Url| async move { reqwest::get(u).await.unwrap().text().await.unwrap() };
@@ -308,7 +347,7 @@ mod tests {
     #[ignore]
     async fn relay_for_mpv() {
         let s = Stream { url: std::env::var("RELAY_URL").unwrap(), ..Default::default() };
-        assert!(needed(&s).await);
+        assert_eq!(inspect(&s).await, Kind::Fake);
         let r = start(&s).await.unwrap();
         println!("RELAY {}", r.url);
         tokio::time::sleep(Duration::from_secs(40)).await;
