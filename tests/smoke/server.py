@@ -46,6 +46,9 @@ class H(http.server.BaseHTTPRequestHandler):
         if p.startswith("/kho-xem/"):
             b = p.rsplit("/", 1)[0]
             return self.out("<html><body><iframe src='//localhost:" + str(P) + "/kho-player?v=1' allowfullscreen></iframe><h4>Vietsub</h4><div class='sv'>" + "".join(f"<a href='{b}/tap-{k}'>{k}</a>" for k in (1, 2, 3)) + "</div></body></html>", "text/html")
+        # HLS đổi đuôi thành .vl, kiểu nội dung cũng khai sai.
+        if p == "/vl": return self.out(f"<html><body><script>player.load({{link: '{B}/manifest-s1/03235.vl'}})</script></body></html>", "text/html")
+        if p == "/manifest-s1/03235.vl": return self.out(open(os.path.join(DIR, "master.m3u8"), "rb").read(), "application/octet-stream") if ref.startswith((A, B)) else self.out("", "text/plain", 403)
         if p == "/kho-player":
             if not ref.startswith(B): return self.out("", "text/html", 403)
             return self.out(f"""<html><body><script>eval(function(p,a,c,k,e,d){{return p}}('0.1({{2:"3://4.0.0.5:{P}/6/7.8"}})',9,9,'0|setup|file|http|127|1|hls|master|m3u8'.split('|'),0,{{}}))</script></body></html>""", "text/html")

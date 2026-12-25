@@ -444,7 +444,7 @@ function importText(text, as) {
 }
 function aboutScreen() {
   const root = el("div", "page"), p = el("p");
-  const draw = (state) => { p.textContent = `Embed List 0.8.0\nChromium ${window.boot.chrome}\nDịch vụ nền: ${state}\nHLS của tivi: ${video.canPlayType("application/vnd.apple.mpegurl") || "không"} · hls.js: ${window.Hls?.isSupported() ? "có" : "không"}\nNguồn: ${data.sources.length} · Mục: ${data.items.length}\n${navigator.userAgent}\n\nLỗi gần đây:\n${[...window.boot.errors, ...log].slice(-10).join("\n") || "không có"}`; };
+  const draw = (state) => { p.textContent = `Embed List 0.8.1\nChromium ${window.boot.chrome}\nDịch vụ nền: ${state}\nHLS của tivi: ${video.canPlayType("application/vnd.apple.mpegurl") || "không"} · hls.js: ${window.Hls?.isSupported() ? "có" : "không"}\nNguồn: ${data.sources.length} · Mục: ${data.items.length}\n${navigator.userAgent}\n\nLỗi gần đây:\n${[...window.boot.errors, ...log].slice(-10).join("\n") || "không có"}`; };
   draw("đang hỏi…"); service.then(() => draw("chạy, Node " + nodeVersion), (e) => draw(e.message));
   root.append(el("h1", "", "Thông tin để báo lỗi"), p, button("Xong", back, "btn main"));
   return { root };

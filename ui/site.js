@@ -217,7 +217,7 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
 
   /** Mọi link luồng, phụ đề và khung nhúng trong một đoạn mã, kể cả khi bị mã hoá nhiều lớp. */
   function dig(source, url) {
-    const streams = new Map(), subs = new Set(), frames = new Set(), seen = new Set();
+    const streams = new Map(), subs = new Set(), frames = new Set(), maybe = new Set(), seen = new Set();
     const put = (raw, label = "", sure = false) => {
       const u = join(raw, url);
       if (!u || JUNK.test(u.hostname)) return;
@@ -247,6 +247,13 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
       for (const m of t.matchAll(/https?:\/\/[^"'`\s<>\\]+?\.m3u8(?:\?[^"'`\s<>\\]*)?/gi)) put(m[0], label(m.index));
       // Link không có đuôi nhưng khai rõ là HLS.
       for (const m of t.matchAll(/(?:file|src|source|url)["']?\s*[:=]\s*["'`](https?:\/\/[^"'`\s<>]+)["'`]([^{}]{0,200})/gi)) if (/mpegurl|["']hls["']/i.test(m[2])) put(m[1], label(m.index), true);
+      // Đuôi lạ (.vl, .txt, .bin...) do trang tự đặt: ghi lại để tải thử và xét theo nội dung.
+      for (const m of t.matchAll(/(?:([\w-]+)["']?\s*[:=]\s*|[(,[]\s*)["'`]((?:https?:)?\/[^"'`\s<>]{3,2000})["'`]/gi)) {
+        const u = join(m[2], url), ext = u && (/\.([a-z0-9]{1,5})$/i.exec(u.pathname)?.[1] ?? "").toLowerCase();
+        if (!u || JUNK.test(u.hostname) || ASSET.test(u.pathname) || VIDEO.test(u.pathname) || SUB.test(u.pathname) || /^(html?|php|aspx?|jsp|map|mp3|zip|rar|pdf|apk|exe|vn|com|net)$/.test(ext) || u.href === url) continue;
+        const named = /^(file|src|sources?|link|stream|hls|manifest|playlist|m3u8?|video|url|link_?m3u8|(video|stream|hls|play)_?(url|src|link))$/i.test(m[1] ?? ""), looks = /manifest|playlist|master|(^|[/_-])(hls|m3u8)([/_-]|$)/i.test(u.pathname);
+        if ((ext && (named || looks) && !/^\d+$/.test(ext)) || (!ext && named && looks)) maybe.add(u.href);
+      }
       for (const m of t.matchAll(/<iframe[^>]+?src\s*=\s*\\?["']([^"'\\]+)/gi)) frame(m[1]);
       for (const m of t.matchAll(/["'`]([^"'`\s<>]*%(?:2F|3A)[^"'`\s<>]*)["'`]/gi)) try { scan(decodeURIComponent(m[1]), depth + 1); } catch {}
       for (const m of t.matchAll(/(atob\(\s*)?["'`]([A-Za-z0-9+/_-][A-Za-z0-9+/_\s-]{10,20000}={0,2})["'`]/g)) {
@@ -259,7 +266,7 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
         } else scan(/^[A-Za-z0-9+/_=-]{20,}$/.test(v) ? `"${v}"` : v, depth + 1);
       }
     })(source, 0);
-    return { streams, subs, frames, frame };
+    return { streams, subs, frames, maybe, frame };
   }
 
   // ---------- Trang phim ----------
@@ -320,7 +327,7 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
       streams: [...d.streams].map(([u, label]) => ({ url: u, label })).sort((a, b) => rank(a.url) - rank(b.url)),
       subs: [...d.subs].slice(0, 30),
       frames: [...d.frames].sort((a, b) => /embed|player|play|video/i.test(b) - /embed|player|play|video/i.test(a)),
-      episodes: eps, watch,
+      maybe: [...d.maybe].slice(0, 3), episodes: eps, watch,
     };
   }
 
@@ -339,12 +346,15 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
       try { html = await get(u, referer); }
       catch (e) { log(`GET ${u}: ${e.message ?? e}`); if (!depth) throw e; return null; }
       if (/^\s*#EXTM3U/.test(html)) { log(`GET ${u}: đây là luồng HLS`); return { streams: [{ url: u, label: "" }], page: referer || u }; }
+      // Link đuôi lạ mà không phải HLS thì thôi, không coi như trang web.
+      if (depth > 8) { log(`GET ${u}: không phải luồng HLS`); return null; }
       const w = parseWatch(html, u);
       w.subs.forEach((s) => subs.add(s));
       log(`GET ${u}: ${w.streams.length} luồng, ${w.frames.length} khung nhúng, ${w.episodes.reduce((n, g) => n + g.list.length, 0)} tập`);
       if (wantEps && !found && w.episodes.some((g) => g.list.length > 1)) found = { episodes: w.episodes, here: w.streams.length ? { url: u, streams: w.streams } : null };
       if (found && wantEps) return null;
       if (w.streams.length) return { streams: w.streams, page: u };
+      for (const m of w.maybe) if (!w.frames.includes(m)) { const r = await visit(m, u, 9); if (r) return r; }
       if (depth >= 3) return null;
       for (const f of w.frames.slice(0, 3)) { const r = await visit(f, u, depth + 1); if (r) return r; if (found) return null; }
       const on = w.watch || w.episodes[0]?.list[0]?.u;

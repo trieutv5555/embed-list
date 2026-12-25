@@ -25,7 +25,7 @@
 window.boot = (function () {
   var box = document.getElementById("boot"), done = false, failed = false, errors = [], step = "";
   var chrome = Number((/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] || 0), old = chrome > 0 && chrome < 53;
-  function show(t) { box.style.display = "block"; box.textContent = "Embed List 0.8.0\n\n" + t + "\n\nChromium " + (chrome || "?") + "\n" + navigator.userAgent; }
+  function show(t) { box.style.display = "block"; box.textContent = "Embed List 0.8.1\n\n" + t + "\n\nChromium " + (chrome || "?") + "\n" + navigator.userAgent; }
   function fail(e) { errors.push(e); if (!done) { failed = true; show("App không khởi động được ở bước: " + step + "\nChụp màn hình này gửi lại giúp mình.\n\n" + errors.join("\n")); } }
   window.onerror = function (m, f, l, c) { fail(m + " (" + String(f).split("/").pop() + ":" + l + ":" + c + ")"); };
   function script(src) { return function (next) { var s = document.createElement("script"); s.onload = next; s.onerror = function () { fail("Không đọc được " + src); }; s.src = src; document.body.appendChild(s); }; }
