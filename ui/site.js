@@ -359,7 +359,7 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
   }
 
   const attr = (tag, name) => new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`, "i").exec(tag)?.[1] ?? "";
-  const form = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null)).toString();
+  const form = (o) => Object.entries(o).filter(([, v]) => v != null).map(([k, v]) => encodeURIComponent(k) + "=" + encodeURIComponent(v)).join("&");
   const wpAjax = (html, base) => { const u = join(/["']([^"'\s]*admin-ajax\.php)["']/i.exec(html.replaceAll("\\/", "/"))?.[1] ?? "/wp-admin/admin-ajax.php", base); return u?.origin === base.origin ? u.href : ""; };
   /** Giao diện WordPress DooPlay: mỗi máy chủ là một nút có data-post, data-nume, data-type. */
   function dooplay(html, base) {

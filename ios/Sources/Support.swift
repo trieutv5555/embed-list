@@ -53,6 +53,38 @@ enum Net {
         guard let http = res as? HTTPURLResponse else { throw AppError("Máy chủ trả lời không đúng") }
         return (data, http)
     }
+
+    /// Tải phần đầu của một link để biết nó là gì. Danh sách phát thì lấy trọn, video thì chỉ tới chỗ ghi độ dài.
+    static func peek(_ a: Args) async throws -> [String: Any] {
+        var headers = ["Accept": "*/*"]
+        for (k, v) in [("Referer", "referer"), ("Origin", "origin"), ("User-Agent", "userAgent")] where !a.string(v).isEmpty { headers[k] = a.string(v) }
+        // Cookie của trang ngầm nằm trong kho riêng của WebView, trình phát cũng dùng kho này.
+        let cookies = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
+        var r = Relay.request(try webURL(a.string("url")), headers, cookies)
+        r.timeoutInterval = 8
+        let (bytes, res) = try await URLSession.shared.bytes(for: r)
+        defer { bytes.task.cancel() }
+        guard let http = res as? HTTPURLResponse else { throw AppError("Máy chủ trả lời không đúng") }
+        var head: [UInt8] = []
+        if (200..<300).contains(http.statusCode) {
+            let until = Date().addingTimeInterval(8)
+            for try await b in bytes {
+                head.append(b)
+                if head.count % 4096 == 0, enough(head) || Date() > until { break }
+            }
+        }
+        return ["status": http.statusCode, "type": http.value(forHTTPHeaderField: "Content-Type") ?? "", "size": http.expectedContentLength,
+                "url": http.url?.absoluteString ?? a.string("url"), "head": String(bytes: head, encoding: .isoLatin1) ?? ""]
+    }
+
+    static func enough(_ b: [UInt8]) -> Bool {
+        let start = String(decoding: b.prefix(2000), as: UTF8.self)
+        if start.contains("#EXTM3U") || start.contains("<MPD") { return b.count >= 2 << 20 }
+        if b.count > 8, ["ftyp", "moov"].contains(String(decoding: b[4..<8], as: UTF8.self)) {
+            return b.count >= 64 << 10 || Data(b).range(of: Data("mvhd".utf8)).map { b.count > $0.upperBound + 40 } ?? false
+        }
+        return b.count >= 4096
+    }
 }
 
 enum Poster {

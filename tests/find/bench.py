@@ -1,5 +1,5 @@
 """Đo hai chỉ số: tỷ lệ bắt đúng link và thời gian tìm link. Chạy giao diện thật trong Chromium, phần máy (Swift, Java, Rust) được giả lập.
-    python3 tests/find/bench.py [thư mục mã nguồn] [--json file] [--only chữ]
+    python3 tests/find/bench.py [thư mục mã nguồn] [--json file] [--only chữ] [--android]
 Trang ngầm là một tab Chromium thật, mọi request của nó được báo về như WebView. Cần: pip install playwright."""
 import asyncio, functools, http.client, http.server, json, os, statistics, sys, tempfile, shutil, threading, time
 from urllib.parse import urljoin, urlparse
@@ -9,6 +9,7 @@ import scenes as S
 args = [a for a in sys.argv[1:]]
 def opt(n): return args.pop(args.index(n) + 1) if n in args else None
 OUT, ONLY = opt("--json"), opt("--only"); args = [a for a in args if not a.startswith("--")]
+ANDROID = "--android" in sys.argv # Chỉ biết link, không thấy nội dung và mã trả lời, như WebView của Android.
 SRC = os.path.abspath(args[0] if args else os.path.join(here, "../.."))
 LIMIT = 20
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
@@ -41,7 +42,7 @@ def build():
     for f in ("core.js", "ios.js"): shutil.copy(os.path.join(SRC, "ios/web-src", f), d)
     p = os.path.join(d, "index.html"); h = open(p, encoding="utf-8").read(); t = '<script src="api.js"></script>'
     assert t in h; open(p, "w", encoding="utf-8").write(h.replace(t, '<script src="core.js"></script><script src="bridge.js"></script><script src="ios.js"></script>' + t))
-    b = open(os.path.join(SRC, "android/web/bridge.js"), encoding="utf-8").read(); open(os.path.join(d, "bridge.js"), "w", encoding="utf-8").write("window.SNIFF_BODIES=true;window.AndroidNative={post:(n,s)=>pyPost(n,s)};\n" + b)
+    b = open(os.path.join(SRC, "android/web/bridge.js"), encoding="utf-8").read(); open(os.path.join(d, "bridge.js"), "w", encoding="utf-8").write(f"window.SNIFF_BODIES={str(not ANDROID).lower()};"+"window.AndroidNative={post:(n,s)=>pyPost(n,s)};\n" + b)
     return d
 
 async def main():
@@ -85,19 +86,19 @@ async def one(b, port, auto, sc, new):
         async def req(r):
             if st["id"] != mine or r.method != "GET": return
             h = r.headers; k = r.resource_type
-            await emit("request", dict(id=mine, url=r.url, type="", status=0, referer=h.get("referer", ""), origin=h.get("origin", ""), ua=UA, kind={"document": "doc", "image": "img", "stylesheet": "asset", "font": "asset", "script": "asset"}.get(k, "xhr")))
+            await emit("request", dict(id=mine, url=r.url, type="", status=0, referer=h.get("referer", ""), origin=h.get("origin", ""), ua=UA, kind={"document": "doc", "image": "img", "stylesheet": "asset", "font": "asset", "script": "asset", "media": "media"}.get(k, "xhr")))
             # Bản cũ trên Android tải thử link không có đuôi quen.
             path = urlparse(r.url).path.lower(); ext = path.rsplit(".", 1)[-1] if "." in path.rsplit("/", 1)[-1] else ""
             if not new and k not in ("document", "image", "stylesheet", "script", "font") and ".m3u8" not in path and ext not in ("ts", "js", "css", "vtt", "json") and r.url not in probed and len(probed) < 12:
                 probed.add(r.url); st["own"] += 1; x, _, dd = await asyncio.to_thread(http_get, r.url, h.get("referer", ""), limit=64)
                 if x.status // 100 == 2 and dd.startswith(b"#EXTM3U"): await emit("request", dict(id=mine, url=r.url, type="application/vnd.apple.mpegurl", status=200, referer=h.get("referer", ""), origin=h.get("origin", ""), ua=UA))
         async def res(r):
-            if st["id"] != mine or r.request.method != "GET" or 300 <= r.status < 400: return
+            if ANDROID or st["id"] != mine or r.request.method != "GET" or 300 <= r.status < 400: return
             h, ct = r.request.headers, r.headers.get("content-type", ""); text = ""
             if new and r.status == 200 and body_ok(ct) and r.request.resource_type in ("fetch", "xhr", "other"):
                 try: raw = await r.body(); s = raw[:200000].decode("latin1"); text = s if s.lstrip("\ufeff \r\n\t").startswith(("#EXTM3U", "<?xml", "<MPD", "{", "[")) else ""
                 except Exception: pass
-            await emit("request", dict(id=mine, url=r.url, type=ct, status=r.status, referer=h.get("referer", ""), origin=h.get("origin", ""), ua=UA, body=text, kind={"document": "doc", "image": "img", "stylesheet": "asset", "font": "asset", "script": "asset"}.get(r.request.resource_type, "xhr")))
+            await emit("request", dict(id=mine, url=r.url, type=ct, status=r.status, referer=h.get("referer", ""), origin=h.get("origin", ""), ua=UA, body=text, kind={"document": "doc", "image": "img", "stylesheet": "asset", "font": "asset", "script": "asset", "media": "media"}.get(r.request.resource_type, "xhr")))
         q.on("request", lambda r: asyncio.ensure_future(req(r))); q.on("response", lambda r: asyncio.ensure_future(res(r)))
         try: await q.goto(a["url"], referer=a["referer"] or None, wait_until="load")
         except Exception: pass
@@ -119,10 +120,11 @@ async def one(b, port, auto, sc, new):
         except Exception as e: await reply(n, False, str(e))
     await g.expose_binding("pyPost", lambda s, n, x: asyncio.ensure_future(post(s, n, x)) and None)
     await g.goto(f"http://127.0.0.1:{port}/index.html"); await g.wait_for_timeout(300); st["own"] = 0
-    start, good = S.fill(sc["start"]), sc["good"] and S.fill(sc["good"]); t = time.time()
+    start, good = S.fill(sc["start"]), sc["good"] if isinstance(sc["good"], tuple) else sc["good"] and S.fill(sc["good"]); t = time.time()
     await g.evaluate("(u)=>start({id:'t',name:'t',url:u,referer:'',user_agent:'',mode:'auto'},0)", start)
     try: at, got = await asyncio.wait_for(asyncio.shield(done), LIMIT if good else 12)
     except asyncio.TimeoutError: at, got = time.time(), None
     st["id"] = 0; await close(); await ctx.close()
+    if isinstance(good, tuple) and got and urlparse(got).hostname == good[0] and urlparse(got).path in good[1:]: good = got
     return dict(name=sc["name"], ok=got == good, time=at - t, got=got, good=good, reqs=st["own"], errors=errors)
 if __name__ == "__main__": sys.exit(0 if asyncio.run(main()) else 1)

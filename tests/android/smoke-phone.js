@@ -16,6 +16,7 @@
     ["m3u8 đòi Referer", { url: B + "/hls/master.m3u8", referer: B + "/" }],
     ["trang embed, mở ngầm", { url: "http://localhost:8790/embed/1" }],
     ["phải bấm giữa khung mới gọi luồng không đuôi", { url: B + "/bam-play" }],
+    ["quảng cáo 28 giây chạy trước phim", { url: B + "/qc-phim" }],
     ["trang web POST ajax.php", { url: B + "/video/phim-ajax-1/3235/", page: true }],
     ["ảnh giả BMP, đuôi .vl", { url: B + "/bmp.vl" }],
   ];
@@ -28,6 +29,8 @@
     if (n === 1) { say("CHỤP phát"); await w(6000); mpv("seek", 60, "absolute"); await w(3000); say((play.time > 58 ? "ĐƯỢC" : "HỎNG") + " tua tới " + play.time); }
     if (n < cases.length) { stop(); await w(800); }
   }
+  start({ id: "ngan", name: "ngắn", referer: "", user_agent: "", url: B + "/ngan" }, 0); await w(14000);
+  say((play && play.stage !== "mpv" && /8\d giây/.test($("noticeText").textContent) ? "ĐƯỢC" : "HỎNG") + " trang chỉ có video ngắn thì không phát: " + $("noticeText").textContent);
   stop(); await w(500); $("settings").click(); await w(200); $("setDlg").close();
   // Camera của máy ảo là hình giả: chỉ cần mở được.
   openQr(true); for (let i = 0; i < 60 && !(camera && camera.stream && $("qrVideo").videoWidth); i++) await w(250);

@@ -27,21 +27,16 @@ import android.widget.FrameLayout;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import java.io.ByteArrayInputStream;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Mở trang embed và báo về các link mà trang tải. */
 final class EmbedBox {
-    private static final String ASSET = ".*\\.(js|mjs|css|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|json|map|wasm|html?|php|aspx?|m4s|ts|aac|mp3|vtt|srt|ass)";
-
     private final MainActivity host;
     private final boolean tv;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -96,8 +91,6 @@ final class EmbedBox {
 
         final Set<String> hosts = new HashSet<>();
         final boolean[] loaded = { false };
-        final AtomicInteger probes = new AtomicInteger();
-        final Set<String> probed = Collections.synchronizedSet(new HashSet<>());
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
@@ -110,11 +103,9 @@ final class EmbedBox {
                 if (!"GET".equalsIgnoreCase(r.getMethod())) return null;
                 Map<String, String> q = r.getRequestHeaders();
                 String ref = pick(q, "Referer"), origin = pick(q, "Origin");
-                host.emit("request", host.json("id", mine, "url", link, "type", "", "status", 0, "referer", ref, "origin", origin, "ua", ua));
-                // Đuôi lạ do trang gọi ngầm: tải thử vài byte, là danh sách phát HLS thì báo như bình thường.
-                String path = u.getPath() == null ? "" : u.getPath().toLowerCase(java.util.Locale.ROOT), accept = pick(q, "Accept");
-                if (!r.isForMainFrame() && !path.contains(".m3u8") && !path.matches(ASSET) && !accept.contains("text/html") && !accept.startsWith("image/")
-                    && probed.add(link) && probes.incrementAndGet() <= 12) host.io.execute(() -> probe(mine, link, ref, origin, ua));
+                String accept = pick(q, "Accept");
+                String kind = r.isForMainFrame() || accept.contains("text/html") ? "doc" : accept.startsWith("image/") ? "img" : "xhr";
+                if (!"img".equals(kind)) host.emit("request", host.json("id", mine, "url", link, "kind", kind, "type", "", "status", 0, "referer", ref, "origin", origin, "ua", ua));
                 return null;
             }
 
@@ -183,26 +174,6 @@ final class EmbedBox {
     private static String pick(Map<String, String> q, String name) {
         for (Map.Entry<String, String> e : q.entrySet()) if (name.equalsIgnoreCase(e.getKey())) return e.getValue();
         return "";
-    }
-
-    private void probe(int mine, String link, String ref, String origin, String ua) {
-        HttpURLConnection c = null;
-        try {
-            Map<String, String> h = new HashMap<>();
-            h.put("Referer", ref);
-            h.put("Origin", origin);
-            h.put("User-Agent", ua);
-            c = Http.open(link, h, null);
-            if (c.getResponseCode() / 100 != 2) return;
-            byte[] b = new byte[64];
-            int n = 0;
-            try (InputStream in = c.getInputStream()) { for (int k; n < 16 && (k = in.read(b, n, b.length - n)) >= 0; ) n += k; }
-            if (Relay.isHls(b, n)) host.emit("request", host.json("id", mine, "url", link, "type", "application/vnd.apple.mpegurl", "status", 200, "referer", ref, "origin", origin, "ua", ua));
-        } catch (Exception e) {
-            // Chỉ là thử thêm, không được thì thôi.
-        } finally {
-            if (c != null) c.disconnect();
-        }
     }
 
     /** Điện thoại: đặt vào khung của giao diện, null là đưa xuống dưới. Tivi: luôn toàn màn hình kèm con trỏ. */

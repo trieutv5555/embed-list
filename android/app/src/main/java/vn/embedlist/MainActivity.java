@@ -293,6 +293,7 @@ public final class MainActivity extends Activity {
             case "load": reply(id, true, load()); break;
             case "save": save(a.optString("text")); reply(id, true, null); break;
             case "http": reply(id, true, http(a)); break;
+            case "peek": reply(id, true, peek(a)); break;
             case "poster": reply(id, true, poster(a)); break;
             case "pick": runOnUiThread(() -> pick(id)); break;
             case "share": runOnUiThread(() -> create(id, a.optString("name", "embed-list.m3u"), a.optString("text"))); break;
@@ -333,6 +334,14 @@ public final class MainActivity extends Activity {
         } finally {
             c.disconnect();
         }
+    }
+
+    /** Phần đầu của một link, mỗi byte một ký tự, để bộ tìm link biết nó là gì. */
+    private JSONObject peek(JSONObject a) throws Exception {
+        Map<String, String> h = headers(a.optString("referer"), a.optString("userAgent"), "*/*");
+        h.put("Origin", a.optString("origin"));
+        Http.Head r = Http.peek(a.optString("url"), h);
+        return json("status", r.status, "type", r.type, "size", r.size, "url", r.url, "head", r.text);
     }
 
     private final Object file = new Object();

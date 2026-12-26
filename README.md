@@ -54,7 +54,7 @@ Dùng chung giao diện trong `ui/` với bản Windows. Thư mục `ios/` có p
 2. File này chưa ký. Cài bằng Sideloadly hoặc AltStore với Apple ID của bạn. Tài khoản miễn phí phải ký lại sau 7 ngày.
 3. Trên iPhone, vào Cài đặt > Cài đặt chung > VPN và Quản lý thiết bị để tin cậy tài khoản, và bật Chế độ nhà phát triển nếu máy yêu cầu.
 
-Sửa `playlist.rs` hoặc `sniff.rs` thì sửa cả `ios/web-src/core.js`. Kiểm tra bằng `node tests/ios.test.js`.
+Việc chọn link phát nằm ở `ui/finder.js`, dùng chung mọi bản. Sửa `playlist.rs` hoặc phần phụ đề trong `sniff.rs` thì sửa cả `ios/web-src/core.js`. Kiểm tra bằng `node tests/ios.test.js`.
 
 Khác bản Windows: iOS chỉ phát được định dạng mà AVPlayer hỗ trợ (HLS, MP4), không có MKV và DASH. Luồng HLS đặt sai đuôi file có thể phải xem bằng trang web.
 

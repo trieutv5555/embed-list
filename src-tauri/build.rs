@@ -11,6 +11,7 @@ fn main() {
             "find_subs",
             "poster",
             "probe",
+            "peek",
             "embed_open",
             "embed_place",
             "embed_close",

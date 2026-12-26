@@ -15,6 +15,7 @@
     "allow-find-subs",
     "allow-poster",
     "allow-probe",
+    "allow-peek",
     "allow-embed-open",
     "allow-embed-place",
     "allow-embed-close",

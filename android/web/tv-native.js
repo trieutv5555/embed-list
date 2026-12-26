@@ -50,23 +50,23 @@
 
   // ---------- Trang web ----------
   let page = null;
-  const close = (r) => { const p = page; page = null; clearTimeout(p.timer); nativeCall("embed_close"); p.done(r); };
+  const close = (r) => { const p = page; page = null; clearTimeout(p.timer); p.finder.stop(); nativeCall("embed_close"); p.done(r); };
+  const peek = (url, h) => nativeCall("peek", { url, referer: h.referer || "", origin: h.origin || "", userAgent: h.user_agent || "" });
   const openPage = (i, hidden, skip) => new Promise((done) => {
     if (page) close(null);
-    const id = ++seq;
-    page = { id, col: Core.collector(), done, skip };
-    if (hidden) page.timer = setTimeout(() => { if (page && page.id === id) close(null); }, 16000);
-    nativeCall("embed_open", { id, url: i.url, referer: i.referer || "", userAgent: i.user_agent || "", hidden, ads: Core.ADS }).catch(() => { if (page && page.id === id) close(null); });
+    const id = ++seq, mine = () => page && page.id === id;
+    const finder = Finder.session({ page: i.url, peek, dig: Site.links, skip: new Set(skip), onFound: (s) => { if (mine()) close(s); } });
+    if (!hidden) finder.touched();
+    page = { id, finder, done };
+    if (hidden) page.timer = setTimeout(() => { if (mine()) close(null); }, 16000);
+    nativeCall("embed_open", { id, url: i.url, referer: i.referer || "", userAgent: i.user_agent || "", hidden, ads: Finder.ADS }).catch(() => { if (mine()) close(null); });
   });
-  function request(p) {
-    const s = page;
-    if (!s || p.id !== s.id || s.skip.has(p.url) || Core.isSubtitle(p.url)) return;
-    const wait = s.col.add({ url: p.url, referer: p.referer || "", origin: p.origin || "", user_agent: p.ua || "" }, p.type || "", p.status || 0);
-    if (wait) setTimeout(() => { if (page !== s) return; const g = s.col.take(wait > 1000); if (g) close(g); }, wait);
-  }
+  const request = (p) => { if (page && p.id === page.id) page.finder.request({ ...p, user_agent: p.ua || "" }); };
   window.NativeTV = {
     video: v,
     sniff: (i, skip) => openPage(i, true, skip),
+    cancel: () => { if (page) close(null); },
+    peek,
     web: (i, skip) => openPage(i, false, skip),
     phone: () => nativeCall("switch_ui"),
     info: () => nativeCall("app_info"),

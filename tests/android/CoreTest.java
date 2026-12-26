@@ -30,6 +30,7 @@ public class CoreTest {
             String p = q.getRequestURI().toString(), ref = q.getRequestHeaders().getFirst("Referer"), form = new String(q.getRequestBody().readAllBytes());
             log.add(q.getRequestMethod() + " " + p + " " + form + " | " + q.getRequestHeaders().getFirst("Cookie") + " | " + q.getRequestHeaders().getFirst("X-Requested-With"));
             byte[] b; int code = 200;
+            if (p.equals("/phim.mp4")) { b = new byte[3 << 20]; System.arraycopy("ftypisom".getBytes(), 0, b, 4, 8); System.arraycopy("mvhd".getBytes(), 0, b, 20000, 4); q.sendResponseHeaders(200, b.length); try { q.getResponseBody().write(b); } catch (IOException e) { } q.close(); return; }
             if (p.equals("/go")) { q.getResponseHeaders().add("Location", "/a.vl"); q.getResponseHeaders().add("Set-Cookie", "k=1; path=/"); code = 302; b = new byte[0]; }
             else if (p.equals("/loop")) { q.getResponseHeaders().add("Location", "/loop"); code = 302; b = new byte[0]; }
             else if (p.equals("/ajax.php")) b = "{\"ok\":1}".getBytes();
@@ -49,6 +50,8 @@ public class CoreTest {
 
         eq(Relay.inspect(U + "/go", h), Relay.Kind.FAKE); eq(jar.get("c"), "k=1"); eq(log.get(1).contains("| k=1 |"), true);
         eq(Relay.inspect(U + "/thuong.m3u8", h), Relay.Kind.HLS); eq(Relay.inspect(U + "/a.vl", new HashMap<>()), Relay.Kind.OTHER); eq(Relay.inspect(U + "/v.ts", h), Relay.Kind.OTHER);
+        Http.Head p = Http.peek(U + "/go", h); eq(p.status, 200); eq(p.url, U + "/a.vl"); eq(p.text.contains("#EXTM3U"), true); eq(Http.peek(U + "/a.vl", new HashMap<>()).status, 403);
+        p = Http.peek(U + "/phim.mp4", h); eq(p.size, 3L << 20); eq(p.text.length() >= 20048 && p.text.length() <= 64 << 10, true); eq(p.text.indexOf("mvhd"), 20000);
         try { Http.open(U + "/loop", h, null); throw new AssertionError("loop"); } catch (IOException e) { n++; }
         eq(get(U + "/a.vl"), "cam");
         log.clear(); eq(new String(Http.read(Http.body(Http.open(U + "/ajax.php", h, "vlxx_server=1&id=3235&server=1")), 999)), "{\"ok\":1}"); eq(log.get(0), "POST /ajax.php vlxx_server=1&id=3235&server=1 | k=1 | XMLHttpRequest");

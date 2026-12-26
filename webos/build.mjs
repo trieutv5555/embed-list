@@ -17,7 +17,7 @@ const down = (code, targets) => transformSync(code, { presets: [[req.resolve("@b
 const service = path.join(out, "service/service.js");
 fs.writeFileSync(service, down(fs.readFileSync(service, "utf8"), { node: "0.12" }));
 for (const f of ["appinfo.json", "index.html", "tv.css", "icon.png", "largeIcon.png"]) fs.copyFileSync(path.join(here, "app", f), path.join(out, "app", f));
-const js = { "polyfill.js": "webos/app/polyfill.js", "tv.js": "webos/app/tv.js", "api.js": "ui/api.js", "site.js": "ui/site.js", "share.js": "ui/share.js", "update.js": "ui/update.js", "core.js": "ios/web-src/core.js" };
+const js = { "polyfill.js": "webos/app/polyfill.js", "tv.js": "webos/app/tv.js", "api.js": "ui/api.js", "site.js": "ui/site.js", "finder.js": "ui/finder.js", "share.js": "ui/share.js", "update.js": "ui/update.js", "core.js": "ios/web-src/core.js" };
 for (const [name, from] of Object.entries(js)) {
   let code = fs.readFileSync(path.join(root, from), "utf8");
   // Bọc lại để các tên như top, open, focus không đụng với của trình duyệt.

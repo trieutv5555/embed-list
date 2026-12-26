@@ -16,7 +16,7 @@ const swap = (s, a, b) => { if (!s.includes(a)) throw new Error("Không thấy c
 fs.rmSync(out, { recursive: true, force: true });
 
 for (const d of ["ui", "tv"]) {
-  put(`${d}/polyfill.js`, "webos/app/polyfill.js"); put(`${d}/api.js`, "ui/api.js"); put(`${d}/site.js`, "ui/site.js"); put(`${d}/core.js`, "ios/web-src/core.js"); put(`${d}/bridge.js`, "android/web/bridge.js");
+  put(`${d}/polyfill.js`, "webos/app/polyfill.js"); put(`${d}/api.js`, "ui/api.js"); put(`${d}/site.js`, "ui/site.js"); put(`${d}/finder.js`, "ui/finder.js"); put(`${d}/core.js`, "ios/web-src/core.js"); put(`${d}/bridge.js`, "android/web/bridge.js");
 }
 // Điện thoại: giao diện chung với Windows, iOS.
 for (const f of fs.readdirSync(path.join(root, "ui/app"))) put(`ui/app/${f}`, `ui/app/${f}`);
@@ -36,7 +36,7 @@ html = swap(html, "<script>\n// ES5", ["polyfill", "core", "bridge", "tv-native"
 html = swap(html, '["phần bổ sung", script("polyfill.js")], ', ""); html = swap(html, ', ["phụ đề", script("core.js")]', "");
 html = swap(html, '["trình phát dự phòng", script("hls.js")], ', "");
 write("tv/index.html", label(html));
-write("autoplay.js", down(read("src-tauri/src/autoplay.js"))); write("lan.html", read("webos/service/lan.html"));
+write("autoplay.js", down(swap(read("src-tauri/src/autoplay.js"), "const CLICK = true;", "const CLICK = false;"))); // Đã có chạm thật từ Java. write("lan.html", read("webos/service/lan.html"));
 write("ca.pem", [...tls.rootCertificates, ...read("webos/legacy-ca.pem").match(/-----BEGIN[\s\S]+?END CERTIFICATE-----/g)].join("\n") + "\n");
 if (process.env.TV_TEST) for (const f of ["phone", "tv"]) write(`smoke-${f}.js`, down(read(`tests/android/smoke-${f}.js`)));
 console.log("android assets xong");

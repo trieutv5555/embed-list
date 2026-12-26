@@ -16,7 +16,7 @@
   say((ev("!!(watching && watching.started)") ? "ĐƯỢC" : "HỎNG") + " mở phim bằng remote: " + ev("watching ? watching.item.title + ' ' + watching.time + ' ' + video.videoWidth + 'x' + video.videoHeight + ' phụ đề ' + $('cue').textContent : 'không phát'") + ` sau ${((Date.now() - t0) / 1000).toFixed(1)}s ` + ev("log.join(' ; ')"));
   say("CHỤP xem"); await w(7000);
   ev("stop()"); await w(800);
-  for (const [name, i] of [["phải bấm giữa khung", { url: B + "/bam-play" }], ["ảnh giả BMP, đuôi .vl", { url: B + "/bmp.vl" }], ["trang web POST ajax.php", { url: B + "/video/phim-ajax-1/3235/" }]]) {
+  for (const [name, i] of [["phải bấm giữa khung", { url: B + "/bam-play" }], ["quảng cáo 28 giây chạy trước phim", { url: B + "/qc-phim" }], ["ảnh giả BMP, đuôi .vl", { url: B + "/bmp.vl" }], ["trang web POST ajax.php", { url: B + "/video/phim-ajax-1/3235/" }]]) {
     const t = Date.now();
     window.smokeItem = { name, ...i };
     ev("start(window.smokeItem)");

@@ -60,7 +60,7 @@ final class Relay: @unchecked Sendable {
         return s.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U")
     }
 
-    private static func request(_ url: URL, _ headers: [String: String], _ cookies: [HTTPCookie]) -> URLRequest {
+    static func request(_ url: URL, _ headers: [String: String], _ cookies: [HTTPCookie]) -> URLRequest {
         var r = URLRequest(url: url, timeoutInterval: 20)
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         let host = url.host ?? ""

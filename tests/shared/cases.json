@@ -59,13 +59,6 @@
     {"base":"https://p.com/e/1","html":"data-s=\"{&quot;u&quot;:&quot;//c.com/a.vtt?x=1&amp;y=2&quot;}\" b='sub.ASS#vi' c=\"https:\\u002F\\u002Fc.com\\u002Fb.vtt\"","out":["https://c.com/a.vtt?x=1&y=2","https://p.com/e/sub.ASS#vi","https://c.com/b.vtt"]},
     {"base":"https://p.com/","html":"không có gì \"a.vttx\" 'ftp://c.com/a.vtt'","out":[]}
   ],
-  "collector": [
-    {"add":[["https://c.com/ad.mp4","",200,2500],["https://c.com/1.m3u8","",null,700],["https://c.com/1.m3u8","",403,null],["https://c.com/2.m3u8","",null,700],["https://c.com/2.m3u8","",200,700]],"take":["https://c.com/2.m3u8",null]},
-    {"add":[["https://c.com/v.mp4","",206,2500]],"take":[null,"https://c.com/v.mp4"]},
-    {"add":[["https://c.com/1.m3u8","",null,700],["https://c.com/2.m3u8","",200,700]],"take":["https://c.com/2.m3u8",null]},
-    {"add":[["https://c.com/1.m3u8","",null,700],["https://c.com/2.m3u8","",null,700]],"take":["https://c.com/1.m3u8",null]},
-    {"add":[["https://c.com/a.js","text/javascript",200,null]],"take":[null,null]}
-  ],
   "playlist": [
     {"text":"﻿#EXTM3U\r\n#EXTINF:-1 tvg-id=\"a\" group-title=\"Phim, bộ\",Tập 1, phần 2\r\n#EXTVLCOPT:http-referrer=https://goc.com/\r\n#EXTVLCOPT:http-user-agent=Mozilla/5.0 (X; Y)\r\nhttps://a.com/embed/1?x=1&y=2\r\n#EXTINF:-1,Kênh 2\nhttps://b.com/live.m3u8\n","out":[{"name":"Tập 1, phần 2","url":"https://a.com/embed/1?x=1&y=2","group":"Phim, bộ","referer":"https://goc.com/","user_agent":"Mozilla/5.0 (X; Y)"},{"name":"Kênh 2","url":"https://b.com/live.m3u8","group":"","referer":"","user_agent":""}]},
     {"text":"Phim A | https://x.com/e/1\nhttps://x.com/e/2 | Phim B\nhttps://x.com/e/3|Phim-C\nPhim D\n<iframe width=\"1\"\n data-src=\"no\" src=\"//y.com/v?a=1&amp;b=2\" allowfullscreen></iframe>\n<iframe src='https://z.com/q'></iframe><iframe src=https://z.com/w></iframe>\nhttps://k.com/s.m3u8|Referer=https%3A%2F%2Fr.com%2F&User-Agent=x\nchỉ là chữ","out":[{"name":"Phim A","url":"https://x.com/e/1","group":"","referer":"","user_agent":""},{"name":"Phim B","url":"https://x.com/e/2","group":"","referer":"","user_agent":""},{"name":"Phim-C","url":"https://x.com/e/3","group":"","referer":"","user_agent":""},{"name":"Phim D","url":"https://y.com/v?a=1&b=2","group":"","referer":"","user_agent":""},{"name":"z.com · q","url":"https://z.com/q","group":"","referer":"","user_agent":""},{"name":"z.com · w","url":"https://z.com/w","group":"","referer":"","user_agent":""},{"name":"k.com · s.m3u8","url":"https://k.com/s.m3u8","group":"","referer":"https://r.com/","user_agent":"x"}]},

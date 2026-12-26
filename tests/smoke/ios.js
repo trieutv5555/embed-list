@@ -23,6 +23,10 @@
   mpv("seek", 60, "absolute"); await wait(500); await step("tua tới 60", () => playing(61));
   const first = play.item.id; go(1); await step("chuyển tập", () => play?.item.id !== first && playing());
   stop(); setTab("recent"); await step("thẻ Đang xem", () => mode() === "recent" && rowsNow().length > 0);
+  for (const [t, u] of [["quảng cáo 28 giây chạy trước phim", "/qc-phim"], ["phải bấm Play, luồng không đuôi", "/bam-play"]]) {
+    start({ id: u, name: t, url: B + u, referer: "", user_agent: "" }, 0); await step(t, () => playing() && play.duration > 180);
+  }
+  start({ id: "ngan", name: "ngắn", url: B + "/ngan", referer: "", user_agent: "" }, 0); await step("trang chỉ có video ngắn thì không phát", () => play?.stage === "sniff" && /8\d giây/.test($("noticeText").textContent), 20);
   start({ id: "bmp", name: "Ảnh giả", url: B + "/bmp.vl", referer: "", user_agent: "" }, 0); await step("ảnh giả BMP, đuôi .vl, qua trạm chuyển tiếp", playing);
   say("CHỤP bmp"); mpv("seek", 6, "absolute"); await wait(300); await step("tua trong luồng qua trạm", () => playing(6.5));
   await step("phát hết luồng qua trạm", () => !play && /Đã phát xong/.test($("message").textContent), 40);

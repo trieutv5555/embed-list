@@ -18,6 +18,12 @@ def mp4(seconds, size=300_000):
     box = lambda t, b: struct.pack(">I", len(b) + 8) + t + b
     d = box(b"ftyp", b"isomiso2mp41") + box(b"moov", box(b"mvhd", mvhd))
     return d + box(b"mdat", bytes(max(0, size - len(d) - 8)))
+def mp4_tail(seconds):
+    """File chưa sắp lại: phần dữ liệu đứng trước, độ dài nằm ở cuối."""
+    d = mp4(seconds, 0); return d[:20] + struct.pack(">I", 6_000_008) + b"mdat" + bytes(6_000_000) + d[20:]
+used = set()
+def once(q): t = q.get("t", [""])[0]; first = t not in used; used.add(t); return first
+def g_(host): return f"http://{host}.test:{PORT}/v/master.m3u8"
 def mpd(iso): return f'<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="{iso}"><Period><AdaptationSet mimeType="video/mp4"><Representation id="1" bandwidth="1"/></AdaptationSet></Period></MPD>'
 
 def on(host, path, body, ct="text/html; charset=utf-8", code=200, lag=0.0, need=None):
@@ -72,6 +78,18 @@ on("y1", "/wp-admin/admin-ajax.php", lambda q, f: json.dumps({"embed_url": u("y1
 g = film("e2"); on("y2", "/e", page("<div data-id='55'></div><script>$={post:(u,d,f)=>fetch(u,{method:'POST',body:new URLSearchParams(d)}).then(r=>r.json()).then(f)};var movie=55;$.post('/ajax/player',{id:movie,sv:1},function(r){const i=document.createElement('iframe');i.src=r.link;document.body.append(i)})</script>"))
 on("y2", "/ajax/player", lambda q, f: json.dumps({"link": u("y2p", "/p")}) if f.get("id") == ["55"] and f.get("sv") == ["1"] else "{}", "application/json"); on("y2p", "/p", page("<script>eval(function(p,a,c,k,e,d){{while(c--)if(k[c])p=p.replace(new RegExp('\\\\b'+c.toString(a)+'\\\\b','g'),k[c]);return p}}('0(\\'1://e2.2:{P}/v/3.4\\')',5,5,'hls|http|test|master|m3u8'.split('|')))</script>")); scene("AJAX POST tới API riêng, iframe có mã nén", u("y2", "/e"), g)
 
+# ---------- Cảnh viết sau khi thuật toán đã xong, để kiểm tra nó không chỉ hợp với các cảnh trên ----------
+g = film("f1"); on("z1", "/e", page("<div id='halim-player' data-nonce='ab12'></div><script>var halim_cfg={\"post_id\":\"431\",\"episode\":\"tap-2\",\"server\":\"1\",\"ajax_url\":\"\\/wp-admin\\/admin-ajax.php\"}</script><script src='/p.js'></script>"))
+on("z1", "/p.js", "fetch('/wp-admin/admin-ajax.php',{method:'POST',body:new URLSearchParams({action:'halim_ajax_player',nonce:'ab12',episode:2,server:1,postid:431})}).then(r=>r.json()).then(j=>hls(j.data.file))", "text/javascript")
+on("z1", "/wp-admin/admin-ajax.php", lambda q, f: json.dumps({"data": {"file": g_("f1")}}) if f.get("postid") == ["431"] and f.get("nonce") == ["ab12"] else "0", "application/json"); scene("AJAX kiểu HaLim", u("z1", "/e"), g)
+g = film("f2"); on("f2x", "/v/master.m3u8", "", HLS, 404); on("z2", "/e", page(f"<script>var s=[{{file:'{u('f2x', '/v/master.m3u8')}'}},{{file:'{g}'}}];hls(s[1].file)</script>")); scene("máy chủ thứ nhất chết, máy chủ thứ hai sống", u("z2", "/e"), g)
+on("f3", "/luong", lambda q, f: master("/v/a.m3u8", "/v/b.m3u8") if once(q) else "het han", HLS); film("f3"); script("z3", "hls('http://f3.test:{P}/luong?t='+Math.random().toString(36).slice(2))"); scene("link chỉ cho tải một lần", u("z3", "/e"), ("f3.test", "/luong", "/v/a.m3u8")) # Danh sách gốc hoặc bản con đều xem được.
+g = film("f4"); on("z4", "/e", lambda q, f: page("<script src='/p.js'></script>")); on("z4", "/p.js", f"setTimeout(()=>hls('{g}'),2600)", "text/javascript"); scene("trang đếm ngược 2,6 giây mới tải phim", u("z4", "/e"), g)
+on("f5", "/v/phim.mp4", mp4_tail(6000), "video/mp4"); on("z5", "/e", page(f"<video muted src='{u('f5', '/v/phim.mp4')}'></video>")); scene("mp4 ghi độ dài ở cuối file", u("z5", "/e"), u("f5", "/v/phim.mp4"))
+on("f6", "/v/tap.m3u8", seg_list(4), HLS); script("z6", "hls('http://f6.test:{P}/v/tap.m3u8')"); scene("tập ngắn 4 phút, không có gì khác", u("z6", "/e"), u("f6", "/v/tap.m3u8"))
+g = film("f7"); on("ad7", "/vast/loop.m3u8", seg_list(0, live=True), HLS); script("z7", f"hls('{u('ad7', '/vast/loop.m3u8')}');setTimeout(()=>hls('{g}'),600)"); scene("quảng cáo giả dạng kênh trực tiếp", u("z7", "/e"), g)
+g = film("f8"); on("z8", "/e", page("<script>const r='" + "{REV:" + g + "}" + "';hls(r.split('').reverse().join(''))</script>")); scene("link viết ngược", u("z8", "/e"), g)
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     def log_message(self, *a): pass
@@ -96,6 +114,7 @@ class H(BaseHTTPRequestHandler):
         except OSError: pass
 def fill(s):
     s = s.replace("{P}", str(PORT))
+    s = re.sub(r"\{REV:([^}]+)\}", lambda m: m[1][::-1], s)
     return re.sub(r"\{B64:([^}]+)\}", lambda m: base64.b64encode(m[1].encode()).decode(), s)
 class Quiet(ThreadingHTTPServer):
     daemon_threads = True

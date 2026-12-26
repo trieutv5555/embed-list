@@ -116,6 +116,7 @@ const Finder = (() => {
   function score(c, min = MIN) {
     const i = c.info, u = toUrl(c.url);
     if (!u || i.bad || tooShort(i, min)) return -1;
+    if (i.given) return 100;    // Người dùng đưa thẳng link luồng.
     let n = i.kind === "hls" || i.kind === "dash" ? 60 : i.kind === "file" ? 50 : c.seen ? 40 : 20;
     if (i.live) n += 10;
     else if (i.seconds != null) n += i.seconds >= 1200 ? 25 : i.seconds >= 600 ? 12 : 4;
@@ -189,7 +190,8 @@ const Finder = (() => {
       if (over) return;
       const best = ready()[0];
       if (!best) return;
-      const v = value(best), n = now(), open = [...all.values()].some((c) => !c.info && c.kind === "manifest" && !children.has(key(c.url)));
+      const v = value(best), n = now(), // Link tới trước mà chưa xem xong có thể là danh sách gốc của link đang dẫn đầu.
+        open = [...all.values()].some((c) => !c.info && (c.kind === "manifest" || c.order < best.order) && !children.has(key(c.url)));
       const tier = v >= FAIR ? "fair" : "weak";
       let due = v >= SURE ? (open ? best.at + 500 : n) : Math.min(Math.max(last, best.at) + QUIET[tier], best.at + CAP[tier]);
       if (v < SURE && open) due = Math.min(Math.max(due, n + 150), best.at + CAP[tier]);
@@ -227,7 +229,7 @@ const Finder = (() => {
 
     return {
       get over() { return over; },
-      /** { url, type, status, referer, origin, cookie, user_agent, kind: "doc"|"img"|"asset"|"xhr", body } */
+      /** { url, type, status, referer, origin, cookie, user_agent, kind: "doc"|"img"|"asset"|"xhr"|"media", body } */
       request(e) {
         if (over || !web(toUrl(e.url))) return;
         if (isSubtitle(e.url)) return onSub(e.url);
@@ -248,13 +250,13 @@ const Finder = (() => {
           const c = add(e, kind);
           if (!c || c.info || c.checking) return;
           // Trang sắp nhận được nội dung này: đợi một nhịp để dùng luôn, khỏi tải lần hai.
-          if (bodies && !e.status && !list) setTimeout(() => verify(c), 700); else verify(c);
+          if (bodies && !e.status && !list && e.kind !== "media") setTimeout(() => verify(c), 700); else verify(c);
           return;
         }
         // Link không đuôi hoặc đuôi lạ do trang gọi ngầm: tải thử xem có phải danh sách phát không.
-        if (e.kind && e.kind !== "xhr" || STATIC.test(extOf(toUrl(e.url).pathname)) || /html|json|javascript|css|^image\/(?!bmp)|font|mp2t|^audio/.test(type)) { odd.add(k); return; }
+        if (e.kind && e.kind !== "xhr" && e.kind !== "media" || STATIC.test(extOf(toUrl(e.url).pathname)) || /html|json|javascript|css|^image\/(?!bmp)|font|mp2t|^audio/.test(type)) { odd.add(k); return; }
         const tryOdd = () => { if (over || odd.has(k) || odd.size > 60) return; odd.add(k); const c = add(e, "odd"); if (c) verify(c); };
-        if (e.status) tryOdd(); else setTimeout(tryOdd, bodies ? 700 : 0);
+        if (e.status || e.kind === "media") tryOdd(); else setTimeout(tryOdd, bodies ? 700 : 0);
       },
       /** Link đã xem xong ở nơi khác, đọc từ mã của trang `code`. */
       offer(s, code) {
@@ -271,7 +273,10 @@ const Finder = (() => {
       next(url) {
         const c = all.get(key(url)); if (c) c.failed = true;
         const b = ready()[0];
-        return b ? stream(b) : null;
+        if (b) return stream(b);
+        // Danh sách gốc chỉ cho tải một lần: thử thẳng bản con mà trang đang phát.
+        const v = !c?.info?.variants || c.split ? null : (c.split = true, c.info.variants.at(-1));
+        return v ? { ...stream(c), url: v } : null;
       },
       /** Vì sao chưa chọn được gì, để nói cho người dùng. */
       why() {

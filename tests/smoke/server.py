@@ -52,6 +52,12 @@ class H(http.server.BaseHTTPRequestHandler):
         # Trang ngầm: luồng không đuôi, gọi bằng fetch sau khi bấm vào giữa khung.
         if p == "/bam-play": return self.out("<html><body style='margin:0'><div style='height:100vh;background:#234' onclick=\"fetch('/api-luong/abc')\">Bấm để xem</div></body></html>", "text/html")
         if p == "/api-luong/abc": return self.out(open(os.path.join(DIR, "master.m3u8"), "rb").read().replace(b"v0.m3u8", b"/hls/v0.m3u8").replace(b"v1.m3u8", b"/hls/v1.m3u8"), "text/plain")
+        # Đọc mã trang không thấy gì, phải bắt request thật: quảng cáo 28 giây rồi mới tới phim, và trang chỉ có video 88 giây.
+        short = {"/qc.m3u8": 7, "/ngan.m3u8": 22}.get(p)
+        if short: return self.out("#EXTM3U\n#EXT-X-TARGETDURATION:9\n" + "".join(f"#EXTINF:4.0,\n{B}/hls/v0_{i}.ts\n" for i in range(short)) + "#EXT-X-ENDLIST\n", "application/vnd.apple.mpegurl")
+        if p in ("/qc-phim", "/ngan"): return self.out(f"<html><body>Trang phim<script src='/js{p}.js'></script></body></html>", "text/html")
+        if p == "/js/qc-phim.js": return self.out("fetch('/qc.m3u8').then(r=>r.text());setTimeout(()=>fetch('/hls/master.m3u8').then(r=>r.text()),1200)", "text/javascript")
+        if p == "/js/ngan.js": return self.out("fetch('/ngan.m3u8').then(r=>r.text())", "text/javascript")
         # Trang chỉ đưa trình phát ra khi POST /ajax.php.
         if p == "/ajax-phim": return self.out("<html><body><div class='ds'>" + "".join(f"<div class='video-item'><a title='Phim ajax {i}' href='/video/phim-ajax-{i}/{3234 + i}/'><img src='/poster.jpg?a{i}'></a></div>" for i in range(1, 13)) + "</div></body></html>", "text/html")
         if p.startswith("/video/"): return self.out("<html><body><div id='video'></div><script src='/js/a.js'></script></body></html>", "text/html")

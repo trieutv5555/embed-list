@@ -90,6 +90,8 @@ final class MainController: UIViewController, WKScriptMessageHandlerWithReply, W
             let (data, res) = try await Net.get(a, accept: a.string("accept"))
             if data.count > 20 << 20 { throw AppError("Nội dung trả về quá lớn") }
             return ["status": res.statusCode, "text": String(decoding: data, as: UTF8.self)] as [String: Any]
+        case "peek":
+            return try await Net.peek(a)
         case "poster":
             return try await Poster.load(a)
         case "pick":

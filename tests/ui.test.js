@@ -20,7 +20,7 @@ for (const f of files) {
 setTimeout(() => {
   A.deepEqual(errors, []);
   A.ok(calls.includes("load_library"));
-  A.deepEqual(calls.filter((c) => c.startsWith("nghe ")).map((c) => c.slice(5)).sort(), ["embed-error", "embed-fullscreen", "mpv", "scan", "stream-found", "sub-found", "tauri://drag-drop", "update", "video-input"]);
+  A.deepEqual(calls.filter((c) => c.startsWith("nghe ")).map((c) => c.slice(5)).sort(), ["embed-error", "embed-fullscreen", "mpv", "request", "scan", "tauri://drag-drop", "update", "video-input"]);
   A.equal(w.document.getElementById("volume").value, "55");
   console.log("ok " + files.length + " file"); process.exit(0);
 }, 300);

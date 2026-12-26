@@ -14,7 +14,7 @@ mod update;
 use mpv::Mpv;
 use playlist::Entry;
 use serde_json::{json, Value};
-use sniff::{Collector, Stream};
+use sniff::Stream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -200,12 +200,14 @@ async fn request(url: Url, user_agent: &str, referer: &str, accept: &str) -> Res
     request_with(url, user_agent, referer, accept, None).await
 }
 
+fn client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| reqwest::Client::builder().timeout(Duration::from_secs(20)).cookie_store(true).build().unwrap_or_default())
+}
+
 /// Có `form` thì gửi POST giống lệnh gọi ngầm (AJAX) của trang.
 async fn request_with(url: Url, user_agent: &str, referer: &str, accept: &str, form: Option<String>) -> Res<reqwest::Response> {
-    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    let client = CLIENT.get_or_init(|| {
-        reqwest::Client::builder().timeout(Duration::from_secs(20)).cookie_store(true).build().unwrap_or_default()
-    });
+    let client = client();
     let mut req = match form {
         Some(body) => {
             let origin = url.origin().ascii_serialization();
@@ -222,6 +224,33 @@ async fn request_with(url: Url, user_agent: &str, referer: &str, accept: &str, f
     req.send().await.map_err(|e| {
         if e.is_builder() { "Referer hoặc User-Agent có ký tự không hợp lệ".into() } else if e.is_timeout() { "Máy chủ không trả lời sau 20 giây".into() } else { format!("Không kết nối được ({e})") }
     })
+}
+
+/// Tải phần đầu của một link, mỗi byte thành một ký tự, để bộ tìm link biết nó thật sự là gì.
+#[tauri::command]
+async fn peek(url: String, referer: String, origin: String, cookie: String, user_agent: String) -> Res<Value> {
+    let limit = Duration::from_secs(8);
+    let mut req = client().get(http_url(&url)?).timeout(limit).header("Accept", "*/*");
+    for (k, v) in [("Referer", referer), ("Origin", origin), ("Cookie", cookie), ("User-Agent", user_agent)] {
+        if !v.is_empty() {
+            req = req.header(k, v);
+        }
+    }
+    let mut res = req.send().await.map_err(err)?;
+    let (status, size, at) = (res.status(), res.content_length(), res.url().to_string());
+    let kind = res.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut head = Vec::new();
+    if status.is_success() {
+        while !sniff::enough(&head) {
+            match res.chunk().await {
+                Ok(Some(c)) => head.extend_from_slice(&c),
+                Err(e) if head.is_empty() => return Err(err(e)),
+                _ => break,
+            }
+        }
+    }
+    let head: String = head.iter().map(|b| *b as char).collect();
+    Ok(json!({ "status": status.as_u16(), "type": kind, "size": size.map_or(-1, |n| n as i64), "url": at, "head": head }))
 }
 
 /// Mã trả lời của máy chủ, để giải thích vì sao mpv không mở được link.
@@ -297,31 +326,11 @@ fn http_url(s: &str) -> Res<Url> {
     }
 }
 
-/// Bộ gom luồng cho một lần mở trang. `id` để giao diện bỏ qua kết quả của lần mở cũ.
-fn collector(app: &AppHandle, id: u64) -> Arc<dyn Fn(Stream, &str, Option<i32>) + Send + Sync> {
-    let (app, col) = (app.clone(), Arc::new(Mutex::new(Collector::default())));
-    Arc::new(move |s, ct, status| {
-        if sniff::is_subtitle(&s.url) {
-            notify(&app, "sub-found", json!({ "id": id, "url": s.url }));
-            return;
-        }
-        let Some(wait) = col.lock().unwrap().add(s, ct, status) else { return };
-        let (app, col) = (app.clone(), col.clone());
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(wait)).await;
-            let found = col.lock().unwrap().take(wait > 1000);
-            if let Some(stream) = found {
-                notify(&app, "stream-found", json!({ "id": id, "stream": stream }));
-            }
-        });
-    })
-}
-
 /// Mở trang. `hidden`: đặt ngoài vùng nhìn thấy và tắt tiếng để dò luồng.
 #[tauri::command]
 async fn embed_open(
     app: AppHandle, st: State<'_, App>, id: u64, url: String, referer: String, user_agent: String,
-    bounds: Bounds, hidden: bool, block_ads: bool,
+    bounds: Bounds, hidden: bool, ads: Vec<String>,
 ) -> Res<()> {
     let target = http_url(&url)?;
     let mut slot = st.embed.lock().await;
@@ -387,15 +396,17 @@ async fn embed_open(
 
     #[cfg(windows)]
     {
-        let on = collector(&app, id);
-        let (a1, a2) = (app.clone(), app.clone());
+        let (a1, a2, a3) = (app.clone(), app.clone(), app.clone());
         wv.with_webview(move |p| {
             let hooks = capture::Hooks {
                 start_url: target.to_string(),
                 referer,
-                block_ads,
+                ads,
                 muted: hidden,
-                on_request: Box::new(move |s, ct, st| on(s, ct, st)),
+                on_request: Box::new(move |mut v| {
+                    v["id"] = json!(id);
+                    notify(&a3, "request", v);
+                }),
                 on_fullscreen: Box::new(move |on| notify(&a1, "embed-fullscreen", json!(on))),
             };
             if let Err(e) = capture::attach(p.controller(), p.environment(), hooks) {
@@ -405,7 +416,7 @@ async fn embed_open(
         .map_err(err)?;
     }
     #[cfg(not(windows))]
-    let _ = (referer, block_ads, collector(&app, id));
+    let _ = (referer, ads);
 
     *slot = Some(wv);
     if hidden {
@@ -639,6 +650,11 @@ fn main() {
             if let Some(d) = &dirs.webview {
                 win = win.data_directory(d.clone());
             }
+            // Kịch bản của tests/smoke, chỉ có trong bản chạy thử.
+            #[cfg(debug_assertions)]
+            if let Some(js) = std::env::var("SMOKE_JS").ok().and_then(|p| std::fs::read_to_string(p).ok()) {
+                win = win.initialization_script(js);
+            }
             let posters = dirs.posters.clone();
             app.manage(dirs);
             win.build()?;
@@ -667,7 +683,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             load_library, save_library, parse_links, import_file, import_dropped, export_file, fetch_text, find_subs, poster, probe,
-            embed_open, embed_place, embed_close, mpv_play, mpv_command, mpv_stop, video_place, set_fullscreen, app_info, update_install
+            peek, embed_open, embed_place, embed_close, mpv_play, mpv_command, mpv_stop, video_place, set_fullscreen, app_info, update_install
         ])
         .build(tauri::generate_context!())
         .expect("không khởi động được app")

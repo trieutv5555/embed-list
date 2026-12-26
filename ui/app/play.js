@@ -119,7 +119,7 @@ function find(p, bad = "", readCode = true) {
   let opened = false;
   const alive = () => play === p && p.stage === "sniff" && p.finder === f && !f.over;
   const f = p.finder = Finder.session({
-    page: i.url, peek, dig: Site.links, skip: p.skip, bodies: !!window.SNIFF_BODIES,
+    page: i.url, peek, dig: Site.links, skip: p.skip, bodies: window.SNIFF_BODIES ?? true,
     onSub: (u) => addSub(p, u),
     onFound: (stream, c) => {
       if (play !== p || p.stage !== "sniff" || p.finder !== f) return;
@@ -152,7 +152,7 @@ function find(p, bad = "", readCode = true) {
     if (!alive()) return;
     const s = r?.streams.find((x) => !p.skip.has(x.url));
     if (!s) return openPage();
-    f.offer({ url: s.url, info: s.info ?? { kind: "hls" }, referer: i.referer || originOf(r.page), user_agent: i.user_agent }, r.page);
+    f.offer({ url: s.url, info: s.info ?? { kind: "hls", given: true }, referer: i.referer || originOf(r.page), user_agent: i.user_agent }, r.page);
   });
 }
 const sniff = () => find(play, "", false);

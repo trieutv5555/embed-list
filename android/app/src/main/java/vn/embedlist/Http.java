@@ -46,13 +46,54 @@ final class Http {
         return new URL(b.toString());
     }
 
+    static final class Head { int status; long size; String type = "", url = "", text = ""; }
+
+    /** Tải phần đầu của một link. Danh sách phát thì lấy trọn, video thì chỉ tới chỗ ghi độ dài. */
+    static Head peek(String link, Map<String, String> headers) throws IOException {
+        HttpURLConnection c = open(link, headers, null, 8000);
+        try {
+            Head h = new Head();
+            h.status = c.getResponseCode();
+            h.type = c.getContentType() == null ? "" : c.getContentType();
+            try { h.size = Long.parseLong(c.getHeaderField("Content-Length")); } catch (NumberFormatException e) { h.size = -1; }
+            h.url = c.getURL().toString();
+            if (h.status / 100 != 2) return h;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] b = new byte[16384];
+            long until = System.currentTimeMillis() + 8000;
+            try (InputStream in = c.getInputStream()) {
+                for (int n; (n = in.read(b)) >= 0; ) {
+                    out.write(b, 0, n);
+                    if (enough(out) || System.currentTimeMillis() > until) break;
+                }
+            }
+            h.text = out.toString("ISO-8859-1");
+            return h;
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private static boolean enough(ByteArrayOutputStream out) throws IOException {
+        int n = out.size();
+        if (n < 4096) return false;
+        // Danh sách dài tới rất nhiều lượt đọc: chỉ xem lại phần đầu.
+        if (n >= 2 << 20) return true;
+        String s = out.toString("ISO-8859-1"), start = s.substring(0, 2000);
+        if (start.contains("#EXTM3U") || start.contains("<MPD")) return false;
+        if (start.startsWith("ftyp", 4) || start.startsWith("moov", 4)) { int at = s.indexOf("mvhd"); return n >= 64 << 10 || at > 0 && n > at + 44; }
+        return true;
+    }
+
+    static HttpURLConnection open(String link, Map<String, String> headers, String form) throws IOException { return open(link, headers, form, 0); }
+
     /** Mở kết nối, tự đi theo chuyển hướng, kể cả từ http sang https. */
-    static HttpURLConnection open(String link, Map<String, String> headers, String form) throws IOException {
+    private static HttpURLConnection open(String link, Map<String, String> headers, String form, int wait) throws IOException {
         URL u = url(link);
         for (int hop = 0; ; hop++) {
             HttpURLConnection c = (HttpURLConnection) u.openConnection();
-            c.setConnectTimeout(15000);
-            c.setReadTimeout(20000);
+            c.setConnectTimeout(wait > 0 ? wait : 15000);
+            c.setReadTimeout(wait > 0 ? wait : 20000);
             c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);
             for (Map.Entry<String, String> h : headers.entrySet())

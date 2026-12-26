@@ -90,6 +90,8 @@
     scan_close: () => native("scan_close"),
   };
 
+  // iPhone đọc được cả nội dung trả lời của trang (sniff.js), Android thì app tự tải thử.
+  window.SNIFF_BODIES ??= !window.AndroidNative;
   // iPhone quét mã bằng Swift; Android mở camera ngay trong trang.
   window.NATIVE_SCAN = !window.AndroidNative;
 

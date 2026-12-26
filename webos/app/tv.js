@@ -374,7 +374,7 @@ async function loadEpisodes(m, src) {
       const got = Date.now();
       let eps;
       if (m.slug.startsWith("/")) {
-        const r = await Site.resolve(url, getter(src.referer, src.user_agent, src.list));
+        const r = await Site.resolve(url, getter(src.referer, src.user_agent, src.list), { check: checker(src, true) });
         if (r.episodes) eps = r.episodes.flatMap((g, n) => g.list.map((e) => { const s = r.here?.url === e.u ? r.here.streams[0].url : ""; return { server: g.server || (n ? "Máy chủ " + (n + 1) : "Trang web"), name: e.name, embed: e.u, stream: s, from: s && r.here.url, subs: s ? r.subs : [] }; }));
         else if (!r.streams.length) eps = [{ server: "Trang web", name: "Full", embed: url, stream: "", subs: r.subs }];
         else eps = r.streams.map((s, n) => ({ server: "Trang web", name: !s.label || /^auto$/i.test(s.label) ? (n ? "Nguồn " + (n + 1) : "Full") : s.label, embed: url, stream: s.url, from: r.page, subs: r.subs }));
@@ -553,6 +553,8 @@ function stop() {
   paint();
 }
 
+/** Có phần máy thì xem nội dung thật của link để bỏ link hỏng, giả, ngắn dưới 3 phút. webOS chưa có. */
+const checker = (i, all = false) => window.NativeTV ? (list, page) => Finder.check(list, Finder.looker(NativeTV.peek, { referer: i.referer || originOf(page), user_agent: i.user_agent }), { all }) : null;
 const isDirect = (u) => /\.(m3u8|mpd|mp4|mkv|webm|ts)$/i.test(new URL(u).pathname);
 /** Thứ tự: link có sẵn còn mới, rồi GET trang để đọc link, cuối cùng mới mở trang. */
 async function findStream(p) {
@@ -564,10 +566,24 @@ async function findStream(p) {
   if (direct) return playStream(p, add(i.url, ""));
   if (i.stream && !stale && !p.tried.has(i.stream)) return playStream(p, add(i.stream, originOf(i.from || i.url)));
   mid("Đang đọc trang " + host(i.url) + "…");
-  let r = null;
-  try { r = await Site.resolve(i.url, getter(i.referer, i.user_agent, i.url), { eps: false }); } catch {}
-  if (!alive()) return;
-  const s = r?.streams.find((x) => !p.tried.has(x.url));
+  const check = checker(i), get = getter(i.referer, i.user_agent, i.url);
+  const read = Site.resolve(i.url, get, { eps: false, check: check && ((l, page) => check(l.filter((x) => !p.tried.has(x.url)), page)) }).catch(() => null);
+  let r = null, s = null, page = null;
+  const pick = (x) => { r = x; return (s = x?.streams.find((y) => !p.tried.has(y.url)) ?? null); };
+  if (native && !p.sniffed) {
+    // Đọc mã trang chưa xong sau 1,5 giây thì mở thêm trang ngầm, cách nào ra trước thì dùng.
+    const first = await Promise.race([read.then((x) => ({ x })), new Promise((ok) => setTimeout(ok, 1500))]);
+    if (!alive()) return;
+    if (first) pick(first.x);
+    else {
+      p.sniffed = true;
+      page = native.sniff(i, p.tried);
+      const g = await Promise.race([page.then((x) => x || read.then((y) => (pick(y), null))), read.then((x) => (pick(x) ? null : page))]);
+      if (!alive()) return;
+      if (g) return playStream(p, g);
+      if (s) native.cancel();
+    }
+  } else { pick(await read); if (!alive()) return; }
   // Đọc mã trang không ra thì mở trang ngầm, để trang tự tải luồng.
   if (!s && native && !p.sniffed) {
     p.sniffed = true;
