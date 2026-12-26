@@ -50,7 +50,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if p == "/bmp.vl": return self.out("#EXTM3U\n#EXT-X-TARGETDURATION:9\n#EXT-X-MEDIA-SEQUENCE:0\n" + "".join(f"#EXTINF:4.0,\n{B}/bmp-seg/{i}\n" for i in range(3)) + "#EXT-X-ENDLIST\n", "application/octet-stream")
         if p.startswith("/bmp-seg/"): return self.out(b"BM:" + bytes(55) + open(os.path.join(DIR, f"v0_{os.path.basename(p)}.ts"), "rb").read(), "image/bmp")
         # Trang ngầm: luồng không đuôi, gọi bằng fetch sau khi bấm vào giữa khung.
-        if p == "/bam-play": return self.out("<html><body style='margin:0'><div style='height:100vh;background:#234' onclick=\"fetch('/api-luong/abc')\">Bấm để xem</div></body></html>", "text/html")
+        if p == "/bam-play": return self.out("<html><body style='margin:0'><div style='height:100vh;background:#234' onclick=\"fetch('/api-luong/abc')\">Bấm để xem</div><script>setTimeout(()=>fetch('/state?khung '+[innerWidth,innerHeight,document.body.scrollHeight,navigator.userActivation&&navigator.userActivation.hasBeenActive].join(' ')),900)</script></body></html>", "text/html")
         if p == "/api-luong/abc": return self.out(open(os.path.join(DIR, "master.m3u8"), "rb").read().replace(b"v0.m3u8", b"/hls/v0.m3u8").replace(b"v1.m3u8", b"/hls/v1.m3u8"), "text/plain")
         # Đọc mã trang không thấy gì, phải bắt request thật: quảng cáo 28 giây rồi mới tới phim, và trang chỉ có video 88 giây.
         short = {"/qc.m3u8": 7, "/ngan.m3u8": 22}.get(p)

@@ -27,3 +27,6 @@ for i in $(seq 420); do
 done
 echo "===== KẾT QUẢ"; cat shots/state.txt
 grep -q 'SMOKE XONG' shots/state.txt && ! grep -q 'SMOKE HỎNG' shots/state.txt
+OK=$?
+[ $OK = 0 ] || { echo "===== NHẬT KÝ MÁY CHỦ"; grep -v '^/state\|\.ts ' $LOG | cut -c1-160 | tail -120; }
+exit $OK

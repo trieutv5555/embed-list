@@ -23,7 +23,7 @@
     if (busy() || innerWidth < 200 || innerHeight < 120) return;
     const big = document.querySelector(".jw-icon-display, .vjs-big-play-button, .plyr__control--overlaid, .btn-play, .play-btn, .play-button, .playbtn, .player-play, #play, #btn-play, #playButton");
     // Giữa khung chỉ bấm trong iframe của trình phát, hoặc trang gần như trống: trang phim đầy đủ thì dễ bấm nhầm sang phim khác.
-    const alone = window !== top || document.body?.scrollHeight <= innerHeight + 50;
+    const alone = window !== top || document.body?.scrollHeight <= innerHeight * 1.4; // Trên iPhone, 100vh cao hơn vùng nhìn thấy.
     const el = big?.offsetWidth ? big : alone ? document.elementFromPoint(innerWidth / 2, innerHeight / 2) : null;
     const a = el?.closest?.("a[href]");
     if (!el || el.tagName === "IFRAME" || (a && !/^(#|javascript:)/i.test(a.getAttribute("href")))) return;
