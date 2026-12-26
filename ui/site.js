@@ -215,11 +215,14 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
     });
   }
 
+  /** Link mẫu còn chỗ trống như {streamName}, trang chỉ điền lúc chạy. */
+  const BLANK = /(?:\{|%7B)(?:\s|%20)*[a-z_]\w*(?:\s|%20)*(?:\}|%7D)/i;
+
   /** Mọi link luồng, phụ đề và khung nhúng trong một đoạn mã, kể cả khi bị mã hoá nhiều lớp. */
   function dig(source, url) {
     const streams = new Map(), subs = new Set(), frames = new Set(), maybe = new Set(), seen = new Set();
     const put = (raw, label = "", sure = false) => {
-      const u = join(raw, url);
+      const u = !BLANK.test(raw) && join(raw, url);
       if (!u || JUNK.test(u.hostname)) return;
       // player?url=https://.../a.m3u8: link thật nằm trong tham số.
       for (const [, v] of u.searchParams) {
@@ -230,7 +233,7 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
       if (VIDEO.test(u.pathname) || sure) { if (!streams.get(u.href)) streams.set(u.href, label); }
     };
     const frame = (raw) => {
-      const u = raw && join(raw, url);
+      const u = raw && !BLANK.test(raw) && join(raw, url);
       if (!u || JUNK.test(u.hostname) || ASSET.test(u.pathname) || u.href === url) return;
       const n = streams.size;
       put(u.href);
@@ -250,7 +253,7 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
       // Đuôi lạ (.vl, .txt, .bin...) do trang tự đặt: ghi lại để tải thử và xét theo nội dung.
       for (const m of t.matchAll(/(?:([\w-]+)["']?\s*[:=]\s*|[(,[]\s*)["'`]((?:https?:)?\/[^"'`\s<>]{3,2000})["'`]/gi)) {
         const u = join(m[2], url), ext = u && (/\.([a-z0-9]{1,5})$/i.exec(u.pathname)?.[1] ?? "").toLowerCase();
-        if (!u || JUNK.test(u.hostname) || ASSET.test(u.pathname) || VIDEO.test(u.pathname) || SUB.test(u.pathname) || /^(html?|php|aspx?|jsp|map|mp3|zip|rar|pdf|apk|exe|vn|com|net)$/.test(ext) || u.href === url) continue;
+        if (!u || BLANK.test(m[2]) || JUNK.test(u.hostname) || ASSET.test(u.pathname) || VIDEO.test(u.pathname) || SUB.test(u.pathname) || /^(html?|php|aspx?|jsp|map|mp3|zip|rar|pdf|apk|exe|vn|com|net)$/.test(ext) || u.href === url) continue;
         const named = /^(file|src|sources?|link|stream|hls|manifest|playlist|m3u8?|video|url|link_?m3u8|(video|stream|hls|play)_?(url|src|link))$/i.test(m[1] ?? ""), looks = /manifest|playlist|master|(^|[/_-])(hls|m3u8)([/_-]|$)/i.test(u.pathname);
         if ((ext && (named || looks) && !/^\d+$/.test(ext)) || (!ext && named && looks)) maybe.add(u.href);
       }

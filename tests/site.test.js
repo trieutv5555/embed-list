@@ -90,6 +90,13 @@ test("link: tương đối", () => A.equal(Site.parseWatch(js(`file='/hls/a.m3u8
 test("link: không đuôi, khai kiểu HLS", () => { for (const h of [`{file:"https://cdn.test/play/9",type:"application/x-mpegURL"}`, `{file:atob("${b("https://cdn.test/play/9")}"),type:"application/vnd.apple.mpegurl"}`]) A.equal(Site.parseWatch(js("x=" + h), W).streams[0]?.url, "https://cdn.test/play/9"); });
 test("link: atob ra khung nhúng", () => { const r = Site.parseWatch(js(`$("#p").attr("src", atob("${b("https://player.test/e/1")}"))`), W); A.equal(r.streams.length, 0); A.deepEqual(r.frames, ["https://player.test/e/1"]); });
 test("link: MP4 nhiều mức, ưu tiên m3u8", () => A.deepEqual(Site.parseWatch(js(`s=[{file:'https://c.test/720.mp4',label:'720p'},{file:'${S}'}]`), W).streams, [{ url: S, label: "" }, { url: "https://c.test/720.mp4", label: "720p" }]));
+// Mã trang hay chứa link mẫu còn chỗ trống, chỉ được điền lúc chạy: không phải link thật.
+for (const u of ["https://edge-hls.{cdnHost}/hls/{streamName}/master/{streamName}{suffix}.m3u8", "https://c.test/hls/{id}/a.m3u8", "https://c.test/%7BstreamName%7D.m3u8", "https://c.test/{{ slug }}/a.mp4", "https://c.test/${id}/a.m3u8", "https://c.test/a.m3u8?t={token}"]) {
+  test("link mẫu: bỏ " + u, () => { for (const h of [js(`a={"url":"${u}"}`), web(`<script type="application/json">{"u":"${u}"}</script>`), js(`a="${encodeURIComponent(u)}"`)]) A.deepEqual(Site.parseWatch(h, W).streams, []); });
+  test("link mẫu: vẫn lấy link thật bên cạnh " + u, () => A.deepEqual(Site.parseWatch(js(`a={"url":"${u}"};b="${S}"`), W).streams.map((x) => x.url), [S]));
+}
+test("link mẫu: không thử link đuôi lạ, khung nhúng", () => { const r = Site.parseWatch(web(`<script>a={file:"https://c.test/{id}/master.vl"}</script><iframe src="https://p.test/e/{id}"></iframe>`), W); A.deepEqual([r.maybe, r.frames], [[], []]); });
+test("link mẫu: ngoặc nhọn thật trong link thì giữ", () => { for (const u of ["https://c.test/a.m3u8?k=%7B%22a%22%3A1%7D", "https://c.test/%7B3f2504e0-4f89-11d3-9a0c-0305e82c3301%7D/a.m3u8"]) A.ok(Site.parseWatch(js(`f="${u}"`), W).streams.some((x) => x.url === u)); });
 test("phụ đề, bỏ ảnh xem trước", () => A.deepEqual(Site.parseWatch(js(`tracks:[{file:"/s/vi.vtt"},{file:"/thumbs/t.vtt",kind:"thumbnails"}]`), W).subs, ["https://phim.test/s/vi.vtt"]));
 test("bỏ youtube, mạng xã hội", () => A.deepEqual(Site.parseWatch(web(`<iframe src="https://www.youtube.com/embed/x"></iframe><iframe src="//www.facebook.com/p"></iframe><iframe data-src="//player.test/e/1"></iframe>`), W).frames, ["https://player.test/e/1"]));
 const E = (h) => Site.parseWatch(web(h), W).episodes;
