@@ -1,6 +1,26 @@
 "use strict";
 // Tìm phim và gợi ý.
-const movies = () => feed.list;
+// Nguồn không có API tìm kiếm thì lọc ngay trong các phim đã tải: `localQ` là từ khoá đang lọc.
+let localQ = "", filtered = { from: null, n: 0, q: "", list: [] };
+const movies = () => {
+  if (!localQ) return feed.list;
+  if (filtered.from !== feed.list || filtered.n !== feed.list.length || filtered.q !== localQ) filtered = { from: feed.list, n: feed.list.length, q: localQ, list: MovieApi.filter(feed.list, localQ) };
+  return filtered.list;
+};
+const noApi = new Set();
+/** Có link tìm kiếm riêng thì dùng. Không có thì API JSON thử link mặc định, còn trang web coi như không có. */
+const hasApi = (src) => !!src.search || (!feed.html && !noApi.has(src.list));
+function searchLocal(q) {
+  closeHints();
+  if (query) search("");
+  if (q === localQ) return;
+  localQ = q; $("list").scrollTop = 0; draw(); feedStatus();
+}
+/** API tìm kiếm hỏng: chuyển sang lọc phim đã tải. */
+function apiFailed(src, q, e) {
+  if (!src.search && MovieApi.noSearch(e)) noApi.add(src.list);
+  searchLocal(q);
+}
 
 // ---------- Tìm phim ----------
 // `query` là từ khoá đang áp dụng cho danh sách, khác với chữ đang gõ trong ô tìm.
@@ -10,15 +30,21 @@ const hintCache = new Map();
 function typed() {
   clearTimeout(searchTimer);
   const q = $("search").value.trim(), n = ++hintSeq;
-  if (!q) { closeHints(); if (query) search(""); return; }
-  if (q.length < 2 || !source()) return closeHints();
+  if (!q) { closeHints(); if (query) search(""); return searchLocal(""); }
+  const src = source();
+  if (!src) return closeHints();
+  if (!hasApi(src)) return searchLocal(q);
+  if (q.length < 2) return closeHints();
   searchTimer = setTimeout(async () => {
-    const url = MovieApi.searchUrl(source(), q, 1);
+    const url = MovieApi.searchUrl(src, q, 1);
     let list = hintCache.get(url);
     if (!list) {
       if ($("suggest").hidden) showHints([], "Đang tìm…");
-      try { list = MovieApi.parseList((await getPage(url)).json, url).movies; hintCache.set(url, list); }
-      catch (e) { if (n === hintSeq) showHints([], "Không tìm được: " + (e.message ?? e)); return; }
+      try {
+        const got = await getPage(url);
+        list = (got.html ? Site.parseList(got.html, url, { only: src.item, detail: src.detail }) : MovieApi.parseList(got.json, url)).movies;
+        hintCache.set(url, list);
+      } catch (e) { if (n === hintSeq) apiFailed(src, q, e); return; }
       if (hintCache.size > 50) hintCache.delete(hintCache.keys().next().value);
     }
     if (n === hintSeq) showHints(list.slice(0, 7), list.length ? "" : "Không có phim nào khớp");
@@ -44,6 +70,8 @@ function closeHints() { hintSeq++; clearTimeout(searchTimer); hints = []; hintAt
 /** Đưa kết quả tìm vào danh sách. Từ khoá rỗng: trở lại danh sách phim, đúng chỗ đang xem dở. */
 function search(q) {
   closeHints();
+  if (q && source() && !hasApi(source())) return searchLocal(q);
+  if (localQ) { localQ = ""; draw(); feedStatus(); }
   if (q === query) return;
   if (!query) home = { feed, top: $("list").scrollTop };
   query = q;
@@ -51,7 +79,7 @@ function search(q) {
   feed = home.feed; draw(); $("list").scrollTop = home.top; home = null;
   draw(); feedStatus(); more();
 }
-function resetSearch() { closeHints(); query = ""; home = null; $("search").value = ""; }
+function resetSearch() { closeHints(); query = localQ = ""; home = null; $("search").value = ""; }
 
 $("search").addEventListener("keydown", (e) => {
   if (mode() === "mine" || e.isComposing) return;
@@ -74,5 +102,5 @@ $("suggest").addEventListener("click", (e) => {
   const m = hints[+h.dataset.n]; closeHints(); openMovie(m);
 });
 $("search").addEventListener("blur", closeHints);
-$("search").addEventListener("focus", () => { if (mode() !== "mine" && $("search").value.trim() !== query) typed(); });
+$("search").addEventListener("focus", () => { if (mode() !== "mine" && ![query, localQ].includes($("search").value.trim())) typed(); });
 

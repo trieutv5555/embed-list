@@ -3,6 +3,15 @@
   const B = "http://127.0.0.1:8790", w = (ms) => new Promise((r) => setTimeout(r, ms)), say = (t) => console.log("SMOKE " + t);
   await w(3000);
   say("khởi động " + /Chrome\/[\d.]+/.exec(navigator.userAgent)[0] + " " + innerWidth + "x" + innerHeight);
+  // Mục Cài đặt, mã QR và tìm trong phim đã tải.
+  settings.sources = [{ id: 1, name: "Kho", list: B + "/kho", detail: "", search: "", item: "", referer: "", user_agent: "" }]; settings.source = 1; listSources(); settings.tab = "api"; showTab(); browse();
+  for (let i = 0; i < 50 && movies().length < 5; i++) await w(200);
+  const all = movies().length; $("search").value = "kho 1"; $("search").dispatchEvent(new Event("input")); await w(600);
+  say((all > 5 && movies().length > 0 && movies().length < all ? "ĐƯỢC" : "HỎNG") + ` tìm trong phim đã tải: ${movies().length}/${all}, ${$("statusText").textContent}`);
+  resetSearch(); $("settings").click(); await w(300); $("srcQr").click(); await w(1500);
+  let back = null; try { const px = $("qrCode").getContext("2d").getImageData(0, 0, $("qrCode").width, $("qrCode").height); back = Share.collector().add(jsQR(px.data, px.width, px.height).data).sources; } catch (e) { say("lỗi " + e); }
+  say((back && back[0].list === B + "/kho" ? "ĐƯỢC" : "HỎNG") + " tạo mã QR rồi đọc lại"); say("CHỤP mã QR"); await w(6000);
+  $("qrDlg").close(); setTab("mine");
   const cases = [
     ["m3u8 đòi Referer", { url: B + "/hls/master.m3u8", referer: B + "/" }],
     ["trang embed, mở ngầm", { url: "http://localhost:8790/embed/1" }],
@@ -19,6 +28,11 @@
     if (n === 1) { say("CHỤP phát"); await w(6000); mpv("seek", 60, "absolute"); await w(3000); say((play.time > 58 ? "ĐƯỢC" : "HỎNG") + " tua tới " + play.time); }
     if (n < cases.length) { stop(); await w(800); }
   }
+  stop(); await w(500); $("settings").click(); await w(200); $("setDlg").close();
+  // Camera của máy ảo là hình giả: chỉ cần mở được.
+  openQr(true); for (let i = 0; i < 60 && !(camera && camera.stream && $("qrVideo").videoWidth); i++) await w(250);
+  say((camera && camera.stream && $("qrVideo").videoWidth ? "ĐƯỢC" : "HỎNG") + " mở camera để quét: " + $("qrText").textContent); $("qrDlg").close();
+  start({ id: "cuoi", name: "cuối", url: B + "/hls/master.m3u8", referer: B + "/", user_agent: "" }, 0); await w(5000);
   say("CHỤP cuối"); await w(6000);
   say("XONG");
 })();

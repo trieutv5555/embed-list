@@ -3,7 +3,7 @@
 KIND=$1 APK=$2 P=vn.embedlist.app.debug
 python3 tests/smoke/server.py media > server.log 2>&1 &
 adb reverse tcp:8790 tcp:8790
-adb install -r -g "$APK" || exit 1
+adb install -r -g "$APK" || exit 1 # -g cho sẵn quyền camera
 adb shell settings put global window_animation_scale 0
 adb logcat -c; : > log.txt
 adb logcat -v raw EmbedList:V AndroidRuntime:E '*:S' >> log.txt &
@@ -49,6 +49,19 @@ check "chọn Đóng app thì đóng" "! alive"
 adb shell am start -W -n $ACT >/dev/null; sleep 6
 check "mở lại sau khi đóng" alive
 shot "mở lại"
+# Tự cập nhật: tải chính APK này từ máy chủ thử rồi cài đè.
+cp "$APK" media/app.apk; SUM=$(sha256sum "$APK" | cut -d' ' -f1); SIZE=$(stat -c %s "$APK")
+stamp() { adb shell dumpsys package $P | grep -m1 lastUpdateTime | tr -d '\r'; }
+OLD=$(stamp)
+[ $KIND = phone ] && sleep 8
+adb shell appops set $P REQUEST_INSTALL_PACKAGES allow
+adb shell am force-stop $P; sleep 1
+adb shell am start -n $ACT --es update "http://127.0.0.1:8790/hls/app.apk $SIZE $SUM" >/dev/null
+tap() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml | tr '>' '\n' | grep -iE 'text="(Update|Install|Cập nhật|Cài đặt)"' | grep -i 'button' | tail -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk 'NF==4{print int(($1+$3)/2), int(($2+$4)/2)}'; }
+for i in $(seq 25); do sleep 2; xy=$(tap); [ -n "$xy" ] && break; done
+shot "hỏi cài bản mới"
+[ -n "$xy" ] && adb shell input tap $xy; sleep 15
+check "tự cập nhật: tải, hỏi, cài đè" '[ -n "$xy" ] && [ "$(stamp)" != "$OLD" ]'
 echo "===== KẾT QUẢ"; sed 's/ (https:.*//' log.txt | tail -80
 grep -aE '^POST' server.log | head -5
 grep -q "^Process: $P" log.txt && exit 1

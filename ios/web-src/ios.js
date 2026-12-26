@@ -85,7 +85,15 @@
     mpv_stop: async ({ id }) => { if (cur && cur.id > id) return; cur = null; await native("player_close"); },
     video_place: ({ bounds }) => native("player_place", { bounds: box(bounds) }),
     set_fullscreen: async () => {},
+    app_info: () => native("app_info"),
+    update_install: (a) => native("update_install", a),
+    scan_open: () => native("scan_open"),
+    scan_note: ({ text }) => native("scan_note", { text }),
+    scan_close: () => native("scan_close"),
   };
+
+  // iPhone quét mã bằng Swift; Android mở camera ngay trong trang.
+  window.NATIVE_SCAN = !window.AndroidNative;
 
   // Swift gọi hàm này khi có sự kiện.
   window.__native = (name, p) => {

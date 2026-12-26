@@ -5,7 +5,7 @@
 <label>Dán link hoặc nội dung M3U, mỗi dòng một link<textarea id="t" spellcheck="false"></textarea></label>
 <label class="c"><input type="checkbox" id="s" checked> Đây là nguồn phim (API hoặc trang danh sách phim)</label>
 <label>Hoặc chọn file: <code>library.json</code> của bản Windows, <code>.m3u</code>, <code>.txt</code><input type="file" id="f" accept=".json,.m3u,.m3u8,.txt"></label>
-<p>File của bản Windows nằm ở <code>%APPDATA%\vn.embedlist.app\library.json</code>. File này chứa cả nguồn lẫn danh sách.</p>
+<p>File của bản Windows nằm trong thư mục <code>data</code> cạnh app, mặc định là <code>%LOCALAPPDATA%\Embed List\data\library.json</code>. File này chứa cả nguồn lẫn danh sách.</p>
 <button id="go">Gửi</button><p id="m"></p>
 <script>
 var $=function(i){return document.getElementById(i)};

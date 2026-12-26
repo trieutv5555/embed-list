@@ -74,6 +74,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if p.startswith("/embed/"): return self.out(f"<!doctype html><title>e</title><body style='margin:0'><iframe src='{B}/player' width=100% height=400 allow=autoplay></iframe>", "text/html")
         if p == "/player": return self.out("<!doctype html><meta charset=utf-8><body style='background:#234;color:#fff'>Trình phát của trang<br><video controls muted playsinline></video><script>const subtitleUrl = `" + B + "/subtitle.vtt`;const v=document.querySelector('video');if(v.canPlayType('application/vnd.apple.mpegurl'))v.src='/hls/master.m3u8';else fetch('/hls/master.m3u8').then(r=>r.text())</script>", "text/html")
         f = os.path.join(DIR, os.path.basename(p))
+        if p == "/hls/app.apk": return self.out(open(f, "rb").read(), "application/octet-stream")
         if p.startswith("/hls/") and not ref.startswith((A, B)): return self.out("thiếu referer", "text/plain", 403)
         if not os.path.isfile(f): return self.out("", "text/plain", 404)
         ct = {"m3u8": "application/vnd.apple.mpegurl", "ts": "video/mp2t", "vtt": "text/vtt", "jpg": "image/jpeg"}.get(p.rsplit(".", 1)[-1], "application/octet-stream")

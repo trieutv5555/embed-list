@@ -6,6 +6,7 @@
 | `node tests/ios.test.js` | phần JavaScript của iOS và Android, gồm bộ ca chung |
 | `bash tests/shared/relay.sh rust` (hoặc `android`, `ios`) | trạm chuyển tiếp, thử từ bên ngoài như một trình phát thật |
 | `node tests/ui.test.js` | thứ tự nạp các file trong `ui/app` |
+| `node tests/share.test.js` | gói nguồn vào mã QR, vẽ ra ảnh rồi đọc lại |
 | `node tests/api.test.js`, `node tests/site.test.js` | đọc API và trang phim |
 | `sh tests/android/core.sh` | phần Java không cần Android |
 | tab Actions, **Build iOS** hoặc **Build Android**, tích ô chạy thử | app thật trên máy ảo iPhone, điện thoại và tivi Android |

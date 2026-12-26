@@ -33,7 +33,7 @@ window.boot = (function () {
     ["kiểu hiển thị", function (next) { var l = document.createElement("link"); l.rel = "stylesheet"; l.onload = next; l.onerror = function () { fail("Không đọc được tv.css"); }; l.href = "tv.css"; document.head.appendChild(l); }],
     ["trình phát", function (next) { var v = window.NativeTV ? NativeTV.video : document.createElement("video"); v.id = "video"; document.body.insertBefore(v, box.nextSibling); next(); }],
     ["phần bổ sung", script("polyfill.js")], ["đọc nguồn", script("api.js")], ["đọc trang web", script("site.js")], ["phụ đề", script("core.js")],
-    ["trình phát dự phòng", script("hls.js")], ["mã QR", script("qr.js")], ["giao diện", script("tv.js")]
+    ["trình phát dự phòng", script("hls.js")], ["mã QR", script("qrcode.js")], ["phần nén", script("fflate.js")], ["chia sẻ nguồn", script("share.js")], ["cập nhật", script("update.js")], ["giao diện", script("tv.js")]
   ];
   function run(n) {
     if (failed || n >= steps.length) return;

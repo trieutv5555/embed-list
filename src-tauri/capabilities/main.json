@@ -22,6 +22,8 @@
     "allow-mpv-command",
     "allow-mpv-stop",
     "allow-video-place",
-    "allow-set-fullscreen"
+    "allow-set-fullscreen",
+    "allow-app-info",
+    "allow-update-install"
   ]
 }

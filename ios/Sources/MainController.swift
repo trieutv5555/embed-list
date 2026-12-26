@@ -1,3 +1,4 @@
+import AVFoundation
 import UIKit
 import UniformTypeIdentifiers
 import WebKit
@@ -7,6 +8,7 @@ final class MainController: UIViewController, WKScriptMessageHandlerWithReply, W
     private var player: PlayerBox!
     private var embed: EmbedBox!
     private var picked: CheckedContinuation<String?, Never>?
+    private var scanner: Scanner?
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
@@ -94,6 +96,16 @@ final class MainController: UIViewController, WKScriptMessageHandlerWithReply, W
             return await pickFile()
         case "share":
             return try share(a)
+        case "app_info":
+            // iPhone chỉ cài được qua Sideloadly hoặc AltStore, nên không có tự cập nhật.
+            return ["version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "", "kind": "", "note": "iPhone cập nhật bằng Sideloadly hoặc AltStore."]
+        case "scan_open":
+            try await openScanner()
+        case "scan_note":
+            scanner?.note(a.string("text"))
+        case "scan_close":
+            scanner?.dismiss(animated: true)
+            scanner = nil
         case "embed_open":
             try await embed.open(a)
         case "embed_place":
@@ -118,6 +130,22 @@ final class MainController: UIViewController, WKScriptMessageHandlerWithReply, W
             throw AppError("Không có lệnh \(cmd)")
         }
         return nil
+    }
+
+    // MARK: Quét mã QR
+
+    private func openScanner() async throws {
+        guard scanner == nil else { return }
+        guard AVCaptureDevice.default(for: .video) != nil else { throw AppError("Máy này không có camera. Bấm Chọn ảnh để đọc mã từ ảnh.") }
+        guard await AVCaptureDevice.requestAccess(for: .video) else { throw AppError("Chưa được phép dùng camera. Mở Cài đặt của iPhone, chọn Embed List rồi bật Camera, hoặc bấm Chọn ảnh.") }
+        let s = Scanner()
+        s.found = { [weak self] in self?.emit("scan", ["text": $0]) }
+        s.closed = { [weak self] in
+            self?.scanner = nil
+            self?.emit("scan", ["closed": true])
+        }
+        scanner = s
+        present(s, animated: true)
     }
 
     // MARK: Nhập và xuất file

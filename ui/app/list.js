@@ -20,7 +20,6 @@ function filter() {
   shown = items.filter((i) =>
     (g === "all" || (g === "fav" ? i.fav : i.group === g.slice(2))) &&
     (!q || plain(i.name + " " + i.url).includes(q)));
-  $("clear").disabled = !shown.length;
   draw();
 }
 
@@ -68,7 +67,6 @@ function draw() {
   const top = $("list").scrollTop, h = $("list").clientHeight;
   const from = Math.max(0, Math.floor(top / ROW) - 3), to = Math.min(shown.length, Math.ceil((top + h) / ROW) + 3);
   document.body.classList.toggle("playing", !!play);
-  document.body.classList.toggle("nosearch", m === "movies" && !!feed.html);
   const out = [];
   for (let n = from; n < to; n++) {
     const i = shown[n], r = document.createElement("div");

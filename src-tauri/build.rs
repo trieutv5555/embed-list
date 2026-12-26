@@ -19,6 +19,8 @@ fn main() {
             "mpv_stop",
             "video_place",
             "set_fullscreen",
+            "app_info",
+            "update_install",
         ])),
     )
     .expect("tauri build");

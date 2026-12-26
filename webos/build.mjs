@@ -1,5 +1,5 @@
 // node webos/build.mjs            tạo webos/dist (app + service)
-// Cần: npm install --no-save @babel/core @babel/preset-env hls.js qrcode-generator @webos-tools/cli
+// Cần: npm install --no-save @babel/core @babel/preset-env hls.js @webos-tools/cli
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
@@ -17,7 +17,7 @@ const down = (code, targets) => transformSync(code, { presets: [[req.resolve("@b
 const service = path.join(out, "service/service.js");
 fs.writeFileSync(service, down(fs.readFileSync(service, "utf8"), { node: "0.12" }));
 for (const f of ["appinfo.json", "index.html", "tv.css", "icon.png", "largeIcon.png"]) fs.copyFileSync(path.join(here, "app", f), path.join(out, "app", f));
-const js = { "polyfill.js": "webos/app/polyfill.js", "tv.js": "webos/app/tv.js", "api.js": "ui/api.js", "site.js": "ui/site.js", "core.js": "ios/web-src/core.js" };
+const js = { "polyfill.js": "webos/app/polyfill.js", "tv.js": "webos/app/tv.js", "api.js": "ui/api.js", "site.js": "ui/site.js", "share.js": "ui/share.js", "update.js": "ui/update.js", "core.js": "ios/web-src/core.js" };
 for (const [name, from] of Object.entries(js)) {
   let code = fs.readFileSync(path.join(root, from), "utf8");
   // Bọc lại để các tên như top, open, focus không đụng với của trình duyệt.
@@ -26,6 +26,5 @@ for (const [name, from] of Object.entries(js)) {
 }
 const hls = process.env.HLS_JS || path.join(path.dirname(req.resolve("hls.js")), "hls.light.min.js");
 fs.copyFileSync(hls, path.join(out, "app/hls.js"));
-const qr = fs.readFileSync(req.resolve("qrcode-generator"), "utf8");
-fs.writeFileSync(path.join(out, "app/qr.js"), "/* qrcode-generator, (c) Kazuhiko Arase, MIT */\n" + qr);
+for (const f of ["qrcode.js", "fflate.js"]) fs.copyFileSync(path.join(root, "ui/vendor", f), path.join(out, "app", f));
 console.log("webos/dist xong");

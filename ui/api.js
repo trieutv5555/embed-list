@@ -106,5 +106,14 @@ const MovieApi = (() => {
     return pageUrl(u.href, page);
   }
 
-  return { read, sitePage, pageUrl, parseList, parseDetail, detailUrls, searchUrl, searchOk };
+  const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+  /** Lọc phim đã tải: đủ mọi từ, không phân biệt dấu và hoa thường. */
+  function filter(list, q) {
+    const words = plain(q).split(/\s+/).filter(Boolean);
+    return list.filter((m) => { const t = plain(m.name + " " + (m.sub || "")); return words.every((w) => t.includes(w)); });
+  }
+  /** Lỗi này nghĩa là nguồn không có API tìm kiếm, khác với mất mạng nhất thời. */
+  const noSearch = (e) => /lỗi 4(0[0-6]|10)|không trả về JSON/.test(String(e?.message ?? e));
+
+  return { filter, noSearch, read, sitePage, pageUrl, parseList, parseDetail, detailUrls, searchUrl, searchOk };
 })();

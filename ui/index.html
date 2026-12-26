@@ -12,17 +12,13 @@
     <button id="tabMine" role="tab">Danh sách</button>
     <button id="tabApi" role="tab">Kho phim</button>
     <button id="tabRecent" role="tab">Đang xem</button>
-  </div>
-  <div class="tools mine">
-    <button id="add" class="primary">Thêm link</button>
-    <button id="import">Nhập file</button>
-    <button id="export">Xuất file</button>
+    <button id="settings" class="nav" title="Cài đặt" aria-label="Cài đặt"><svg viewBox="0 0 16 16"><path d="M8 5.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8zM6.9 1.5h2.2l.4 1.7 1.2.5 1.5-.9 1.5 1.5-.9 1.5.5 1.2 1.7.4v2.2l-1.7.4-.5 1.2.9 1.5-1.5 1.5-1.5-.9-1.2.5-.4 1.7H6.9l-.4-1.7-1.2-.5-1.5.9-1.5-1.5.9-1.5-.5-1.2L1 9.1V6.9l1.7-.4.5-1.2-.9-1.5 1.5-1.5 1.5.9 1.2-.5z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg></button>
   </div>
   <div class="filter api" id="srcRow">
     <select id="source" aria-label="Nguồn API"></select>
     <button id="refresh" title="Làm mới danh sách phim" aria-label="Làm mới danh sách phim">↻</button>
-    <button id="srcEdit">Sửa</button>
-    <button id="srcAdd" class="primary" title="Thêm nguồn phim">Thêm</button>
+    <button id="srcFirst" class="primary">Thêm nguồn phim</button>
+    <button id="srcScan">Quét mã QR</button>
   </div>
   <div id="searchBox">
     <input id="search" type="search" placeholder="Tìm theo tên hoặc link" aria-label="Tìm" autocomplete="off" aria-controls="suggest">
@@ -35,14 +31,10 @@
   </div>
   <div class="filter mine">
     <select id="group" aria-label="Nhóm"></select>
-    <button id="clear" title="Xoá các mục đang hiện">Xoá</button>
+    <button id="add" class="primary">Thêm link</button>
   </div>
   <div id="list" tabindex="0" role="listbox" aria-label="Danh sách"><div id="rows"></div></div>
   <div id="status" class="api"><span id="statusText"></span><button id="retry" hidden>Thử lại</button></div>
-  <div class="options">
-    <label><input type="checkbox" id="ads"> Chặn máy chủ quảng cáo</label>
-    <label><input type="checkbox" id="next"> Tự phát mục kế tiếp</label>
-  </div>
 </aside>
 <main>
   <div id="stage">
@@ -118,13 +110,50 @@
     <p>Dán link API (JSON có <code>items</code>) hoặc link trang danh sách phim. App tự nhận loại nguồn và tự tải trang kế tiếp.</p>
     <label>Link danh sách <input id="sList" required pattern="https?://.+" placeholder="https://ten-mien/api/...?page=1 hoặc https://ten-mien/phim-le/"></label>
     <label>Link chi tiết phim <input id="sDetail" placeholder="Để trống: /api/phim/{slug}. Trang web thường không cần"></label>
-    <label>Link tìm kiếm <input id="sSearch" placeholder="Để trống: /api/tim-kiem?keyword=...&amp;limit=20"></label>
+    <label>Link tìm kiếm <input id="sSearch" placeholder="Để trống: tự thử, không có thì lọc phim đã tải"></label>
     <label>Mẫu mục phim (chỉ cho trang web) <input id="sItem" spellcheck="false" placeholder="Để trống: tự nhận. Ví dụ li.list-top-movie-item"></label>
     <label>Tên hiển thị <input id="sName" placeholder="Để trống: dùng tên miền"></label>
     <div class="hdr" id="sHdr"></div>
     <div id="sTest"><button type="button" id="sCheck">Kiểm tra nguồn</button><button type="button" id="sCopy" hidden>Sao chép kết quả</button></div>
     <pre id="sReport" hidden></pre>
     <div class="actions"><button id="sDelete" value="delete" class="danger" formnovalidate>Xoá nguồn</button><span></span><button value="cancel" formnovalidate>Huỷ</button><button value="ok" class="primary">Lưu</button></div>
+  </form>
+</dialog>
+
+<dialog id="setDlg">
+  <form method="dialog">
+    <h2>Cài đặt</h2>
+    <section>
+      <h3>Nguồn phim</h3>
+      <div id="srcList"></div>
+      <div class="setBtns"><button type="button" id="srcAdd" data-go>Thêm nguồn</button><button type="button" id="srcQr" data-go><svg viewBox="0 0 16 16"><path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4 4h1v1H4zM11 4h1v1h-1zM4 11h1v1H4zM9 9h2v2H9zM12 9h2v2h-2zM9 12h2v2H9zM12 12h2v2h-2z"/></svg>Chia sẻ, nhận bằng mã QR</button></div>
+    </section>
+    <section>
+      <h3>Danh sách link đã lưu</h3>
+      <div class="setBtns"><button type="button" id="import" data-go>Nhập file</button><button type="button" id="export" data-go>Xuất file</button><button type="button" id="clear" class="danger" data-go>Xoá</button></div>
+    </section>
+    <section class="options">
+      <h3>Khi xem</h3>
+      <label><input type="checkbox" id="next"> Tự phát mục kế tiếp</label>
+      <label><input type="checkbox" id="ads"> Chặn máy chủ quảng cáo</label>
+    </section>
+    <section>
+      <h3>Cập nhật</h3>
+      <div id="upRow"><span id="upText" role="status"></span><button type="button" id="upBtn" hidden></button></div>
+    </section>
+    <div class="actions"><span></span><button value="cancel" class="primary">Xong</button></div>
+  </form>
+</dialog>
+
+<dialog id="qrDlg">
+  <form method="dialog">
+    <h2>Nguồn phim qua mã QR</h2>
+    <canvas id="qrCode" role="img" aria-label="Mã QR chứa các nguồn phim"></canvas>
+    <video id="qrVideo" muted playsinline hidden></video>
+    <p id="qrText" role="status"></p>
+    <div class="qrBtns"><button type="button" id="qrScan" class="primary">Quét mã</button><button type="button" id="qrPick">Chọn ảnh</button><button type="button" id="qrCopy">Chép ảnh mã</button><button type="button" id="qrShow" hidden>Mã của máy này</button><button value="cancel">Đóng</button></div>
+    <p class="hint-text">Link nguồn có khoá riêng thì khoá cũng nằm trong mã, chỉ đưa cho người bạn tin. Muốn gửi sang tivi: mở Cài đặt trên tivi, chọn Nhập từ điện thoại, rồi quét mã trên tivi.</p>
+    <input type="file" id="qrFile" accept="image/*" multiple hidden>
   </form>
 </dialog>
 
@@ -135,6 +164,8 @@
 <div id="toast" role="status"></div>
 <script src="api.js"></script>
 <script src="site.js"></script>
+<script src="share.js"></script>
+<script src="update.js"></script>
 <script src="app/base.js"></script>
 <script src="app/list.js"></script>
 <script src="app/feed.js"></script>
@@ -142,10 +173,12 @@
 <script src="app/search.js"></script>
 <script src="app/movies.js"></script>
 <script src="app/sources.js"></script>
+<script src="app/share.js"></script>
 <script src="app/play.js"></script>
 <script src="app/player.js"></script>
 <script src="app/controls.js"></script>
 <script src="app/dialogs.js"></script>
+<script src="app/update.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

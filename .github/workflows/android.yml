@@ -26,7 +26,7 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.14.3 }
-      - run: npm install --no-save @babel/core @babel/preset-env qrcode-generator
+      - run: npm install --no-save @babel/core @babel/preset-env
       - name: Thử phần lõi
         run: |
           sh tests/android/core.sh
@@ -93,5 +93,5 @@ jobs:
           profile: ${{ matrix.profile }}
           ram-size: 3072M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
           script: bash tests/android/run.sh ${{ matrix.kind }} apk/app-debug.apk

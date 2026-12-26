@@ -1,10 +1,11 @@
 "use strict";
 // Tải danh sách phim, mở một phim, chọn tập.
-function status(text, retry = false) { $("statusText").textContent = text; $("retry").hidden = !retry; }
+function status(text, retry = "") { $("statusText").textContent = text; $("retry").hidden = !retry; $("retry").textContent = retry === true ? "Thử lại" : retry; }
 function feedStatus() {
   if (movie) return;
-  if (!source()) return status("Chưa có nguồn nào. Bấm Thêm để dán link.");
+  if (!source()) return status("Chưa có nguồn nào. Thêm bằng link, hoặc quét mã QR từ máy khác.");
   if (feed.error) return status(feed.error, true);
+  if (localQ && !feed.busy) return status(`${movies().length.toLocaleString("vi")} phim khớp trong ${feed.list.length.toLocaleString("vi")} phim đã tải`, feed.end ? "" : "Tải thêm");
   if (feed.busy) return status(`Đang tải trang ${feed.page + 1}…`);
   const n = feed.list.length.toLocaleString("vi");
   status(n === "0" ? (query ? `Không có phim nào khớp "${query}"` : "Không có phim nào") : query ? `${feed.total ? feed.total.toLocaleString("vi") : n} kết quả cho "${query}"` : `Đã tải ${n}${feed.total ? " / " + feed.total.toLocaleString("vi") : ""} phim, trang ${feed.page}${feed.pages ? "/" + feed.pages : ""}. Cập nhật ${new Date(feed.at).toLocaleString("vi", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}`);
@@ -42,7 +43,7 @@ async function checkNew(f, src) {
     if (f !== feed || !r.movies.length) return;
     const top = new Map(r.movies.map((m) => [m.id, m])), fresh = [...top.keys()].filter((id) => !f.seen.has(id)).length;
     // Cả trang đều mới: ở giữa có thể còn phim chưa biết, tải lại từ đầu mới đủ. Đang xem dở danh sách thì để lần sau.
-    if (fresh === top.size) { if (!movie && !query && !$("list").scrollTop) browse(true); return; }
+    if (fresh === top.size) { if (!movie && !query && !localQ && !$("list").scrollTop) browse(true); return; }
     f.list = [...top.values(), ...f.list.filter((m) => !top.has(m.id))];
     for (const id of top.keys()) f.seen.add(id);
     f.total = r.total || f.total; f.checked = Date.now();
@@ -51,7 +52,7 @@ async function checkNew(f, src) {
     if (movie) { if (listTop) listTop += fresh * 74; }
     else if (mode() === "movies") {
       const l = $("list"), at = l.scrollTop;
-      draw(); if (at) { l.scrollTop = at + fresh * rowH(); draw(); }
+      draw(); if (at && !localQ) { l.scrollTop = at + fresh * rowH(); draw(); }
     }
     if (fresh) toast(`Có ${fresh} phim mới`);
     feedStatus();
@@ -60,10 +61,12 @@ async function checkNew(f, src) {
 $("refresh").onclick = () => browse(true);
 
 /** Tải trang kế tiếp khi còn cách cuối danh sách chưa tới một màn hình. */
-async function more() {
+async function more(asked = false) {
   const l = $("list"), f = feed, src = source();
   if (mode() !== "movies" || !src || f.busy || f.end || f.error) return;
-  if (movies().length * rowH() - l.scrollTop > l.clientHeight * 2) return;
+  // Đang lọc phim đã tải thì chỉ tải thêm khi người dùng bấm, nếu không app sẽ tải hết cả nguồn.
+  if (localQ && f.page && !asked) return;
+  if (!asked && movies().length * rowH() - l.scrollTop > l.clientHeight * 2) return;
   f.busy = true; feedStatus();
   const q = query, page = f.page + 1;
   try {
@@ -90,6 +93,7 @@ async function more() {
     keep(f);
   } catch (e) {
     if (f !== feed) return;
+    if (q && page === 1) return apiFailed(src, q, e);
     // Trang web thường trả 404 khi đã hết trang.
     if (f.html && page > 1 && /lỗi 404/.test(String(e))) { f.end = true; f.busy = false; return feedStatus(); }
     f.error = String(e.message ?? e);
@@ -103,7 +107,7 @@ async function more() {
   feedStatus();
   more();
 }
-$("retry").onclick = () => { if (movie) openMovie(movie); else { feed.error = ""; more(); } };
+$("retry").onclick = () => { if (movie) openMovie(movie); else { feed.error = ""; more(true); } };
 
 /** `playKey`: mở phim rồi phát luôn tập này (từ thẻ Đang xem). */
 async function openMovie(m, playKey = "") {

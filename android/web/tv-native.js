@@ -69,9 +69,13 @@
     sniff: (i, skip) => openPage(i, true, skip),
     web: (i, skip) => openPage(i, false, skip),
     phone: () => nativeCall("switch_ui"),
+    info: () => nativeCall("app_info"),
+    install: (u) => nativeCall("update_install", u),
+    onUpdate: () => {},
   };
   window.__native = (name, p) => {
     if (name === "mpv") player(p);
+    else if (name === "update") NativeTV.onUpdate(p);
     else if (name === "request") request(p);
     else if ((name === "embed-closed" || name === "embed-error") && page && p.id === page.id) close(null);
   };

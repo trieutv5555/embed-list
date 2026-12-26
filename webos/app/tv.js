@@ -240,13 +240,13 @@ function home() {
     const src = source();
     if (!src) { none("Chưa có nguồn phim nào.\nVào Cài đặt để thêm nguồn hoặc gửi từ điện thoại, máy tính."); return; }
     if (!feed || feed.src !== src) feed = null;
-    if (!feed?.html) chips.append(button("Tìm phim", () => open(search(src)), "chip"));
+    chips.append(button("Tìm phim", () => open(search(src)), "chip"));
     chips.append(button("Làm mới", () => browse(true), "chip"));
     const g = grid({ cols: 7, w: 250, h: 405, count: () => feed?.list.length ?? 0, near: () => more(),
       draw: (n) => { const m = feed.list[n], w = watched[`m:${siteOf(src)}:${m.slug}`]; return card(m, src.referer || (feed.html ? originOf(src.list) : ""), w ? "Đang xem " + w.ep : m.sub); },
       pick: (n) => { open(movieScreen(feed.list[n], src)); } });
     show(g);
-    onFeed = () => { if (tab !== "api" || top() !== s) return; g.more(); foot.textContent = status(); if (feed?.html) { const f = [...chips.children].find((c) => c.textContent === "Tìm phim"); if (f && f !== focused) f.remove(); } };
+    onFeed = () => { if (tab !== "api" || top() !== s) return; g.more(); foot.textContent = status(); };
     onReset = () => { if (tab === "api" && top() === s) g.reset(); };
     if (!feed) browse(); else onFeed();
   }
@@ -272,11 +272,12 @@ function home() {
     red = () => { const i = all[list.at]; data.items = data.items.filter((x) => x !== i); save(); };
   }
   function setup() {
-    const rows = [["Nhập từ điện thoại hoặc máy tính", "Dễ nhất, khỏi gõ link bằng remote", () => open(lanScreen())], ["Thêm nguồn phim", "Gõ link API hoặc trang danh sách phim", () => open(sourceScreen(null))],
+    const rows = [["Nhập từ điện thoại hoặc máy tính", "Quét một lần là nhận hết nguồn của điện thoại", () => open(lanScreen())], ...(data.sources.length ? [["Chia sẻ nguồn bằng mã QR", "Điện thoại quét là có đủ nguồn của tivi này", () => open(shareScreen())]] : []), ["Thêm nguồn phim", "Gõ link API hoặc trang danh sách phim", () => open(sourceScreen(null))],
       ...data.sources.map((x) => ["Sửa nguồn: " + x.name, host(x.list), () => open(sourceScreen(x))]),
       ["Tự phát tập kế tiếp", data.next ? "Đang bật" : "Đang tắt", () => { data.next = !data.next; save(); s.grab = true; build(); }],
       ["Xoá danh sách phim đã lưu tạm", "Tải lại từ nguồn ở lần mở sau", () => { for (const x of Object.keys(localStorage)) if (x.startsWith("list:")) localStorage.removeItem(x); feed = null; toast("Đã xoá"); }],
       ...(native ? [["Dùng giao diện điện thoại", "Cho máy có màn hình cảm ứng", () => native.phone()]] : []),
+      ...(native ? [["Cập nhật app", newVersion ? "Đã có bản " + newVersion.version : "Tải và cài bản mới ngay trên tivi", () => open(updateScreen())]] : []),
       ["Thông tin để báo lỗi", "Chụp màn hình này khi app trục trặc", () => open(aboutScreen())]];
     show(grid({ cols: 1, w: 1744, h: 104, count: () => rows.length, draw: (n) => { const e = el("div", "line", rows[n][0]); e.append(el("small", "", rows[n][1])); return e; }, pick: (n) => { rows[n][2](); } }));
     foot.textContent = base ? "" : "Đang khởi động dịch vụ nền…";
@@ -333,16 +334,27 @@ async function more(f = feed, q = "", changed = () => onFeed()) {
   if (f === feed || q) changed();
 }
 
+const noApi = new Set();
 function search(src) {
   const root = el("div"), bar = el("div", "top"), input = el("input", "f first"), foot = el("div", "foot");
   input.placeholder = "Tìm phim trong " + src.name; bar.append(input);
   let f = null, timer = 0;
   const g = grid({ cols: 7, w: 250, h: 405, count: () => f?.list.length ?? 0, near: () => f && more(f, f.q, done),
-    draw: (n) => card(f.list[n], src.referer), pick: (n) => open(movieScreen(f.list[n], src)) });
-  function done() { foot.textContent = f ? status(f) : ""; g.more(); }
+    draw: (n) => card(f.list[n], src.referer || (f.list[n].slug.startsWith("/") ? originOf(src.list) : "")), pick: (n) => open(movieScreen(f.list[n], src)) });
+  // Có API thì tìm bằng API; không có hoặc API hỏng thì lọc trong các phim đã tải.
+  const hasApi = () => !!src.search || (!feed?.html && !noApi.has(src.list));
+  function local(q) {
+    f = { q, src, local: true, list: MovieApi.filter(feed?.list ?? [], q), busy: false, end: true, error: "" };
+    g.reset(); done();
+  }
+  function done() {
+    if (f && !f.local && f.error && !f.page) { if (!src.search && MovieApi.noSearch(f.error)) noApi.add(src.list); return local(f.q); }
+    foot.textContent = !f ? "" : f.local ? `${f.list.length.toLocaleString("vi")} phim khớp trong ${(feed?.list.length ?? 0).toLocaleString("vi")} phim đã tải` : status(f); g.more();
+  }
   function run() {
     const q = input.value.trim();
     if (q === (f?.q ?? "")) return;
+    if (q && !hasApi()) return local(q);
     f = q.length > 1 ? { q, src, list: [], seen: new Set(), at: 0, page: 0, pages: 0, total: 0, dry: 0, busy: false, end: false, error: "" } : null;
     g.reset();
     if (f) { const now = f; more(f, q, () => { if (f === now) done(); }); } else done();
@@ -452,6 +464,40 @@ function aboutScreen() {
   root.append(el("h1", "", "Thông tin để báo lỗi"), p, button("Xong", back, "btn main"));
   return { root };
 }
+// Chỉ có trên Android: bản webOS cài qua máy tính.
+let newVersion = null;
+async function checkUpdate() {
+  const info = await native.info();
+  if (!info.kind) throw new Error(info.note);
+  return newVersion = Update.pick(await getText(Update.API, "", "EmbedList/" + info.version), info);
+}
+function updateScreen() {
+  const root = el("div", "page"), p = el("p", "", "Đang kiểm tra…"), go = button("Cập nhật", run, "btn main"), done = button("Đóng", back, "btn");
+  let busy = false;
+  go.hidden = true; root.append(el("h1", "", "Cập nhật app"), p, go, done);
+  native.onUpdate = (e) => { p.textContent = e.error || `Đang tải ${Math.floor((e.done / e.total) * 100)}% của ${(e.total / 1048576).toFixed(0)} MB…`; };
+  async function run() {
+    if (busy) return;
+    busy = true;
+    try { await native.install(newVersion); p.textContent = "Đã tải xong. Chọn đồng ý trong hộp hỏi của Android để cài.\n\nLần đầu, Android có thể đưa tới phần cài đặt để cho phép Embed List cài app. Bật lên rồi bấm Back để quay lại."; }
+    catch (e) { p.textContent = "Không cập nhật được: " + Update.why(e); }
+    busy = false;
+  }
+  checkUpdate().then((u) => { p.textContent = u ? "Đã có bản " + u.version + ". Dữ liệu trên tivi được giữ nguyên." : "Đang dùng bản mới nhất."; if (u) { go.hidden = false; if (top().root === root) focus(go); } }, (e) => { p.textContent = Update.why(e); });
+  return { root, close() { native.onUpdate = () => {}; } };
+}
+function shareScreen() {
+  const root = el("div", "page"), info = el("p"), code = el("canvas", "qr");
+  root.append(el("h1", "", "Chia sẻ nguồn bằng mã QR"), code, info, button("Xong", back, "btn main"));
+  let timer = 0, at = 0, all = [];
+  try { all = Share.pack(data.sources); } catch (e) { info.textContent = e.message; code.hidden = true; }
+  const draw = () => { Share.paint(code, all[at]); at = (at + 1) % all.length; };
+  if (all.length) {
+    draw(); if (all.length > 1) timer = setInterval(draw, 1200);
+    info.textContent = `Mã này chứa ${data.sources.length} nguồn.\n\nTrên điện thoại, mở Embed List, vào Cài đặt, chọn Chia sẻ, nhận bằng mã QR rồi bấm Quét mã.` + (all.length > 1 ? `\n\nNhiều nguồn nên mã tự đổi (${all.length} mã). Giữ máy quét cho tới khi đủ.` : "");
+  }
+  return { root, close() { clearInterval(timer); } };
+}
 function lanScreen() {
   const root = el("div", "page"), info = el("p", "", "Đang mở…"), pin = el("div", "pin"), code = el("div", "qr");
   code.hidden = true;
@@ -460,7 +506,7 @@ function lanScreen() {
   call("lan-open", {}).then((r) => {
     if (!r.ip) { info.textContent = "Tivi chưa kết nối mạng. Kết nối rồi mở lại màn hình này."; return; }
     const url = `http://${r.ip}:${r.port}`;
-    info.textContent = `Điện thoại cùng mạng với tivi: mở camera và quét mã QR.\n\nHoặc mở trình duyệt và vào:\n${url}\n\nMã PIN:`; pin.textContent = r.pin;
+    info.textContent = `Điện thoại có Embed List, chung Wi-Fi với tivi: vào Cài đặt, chọn Chia sẻ, nhận bằng mã QR, bấm Quét mã.\n\nChưa có app: quét bằng camera của máy, hoặc mở trình duyệt vào ${url}\n\nMã PIN:`; pin.textContent = r.pin;
     // Mã PIN nằm sau dấu # nên trình duyệt không gửi nó đi khi mở trang.
     const q = qrcode(0, "M"); q.addData(`${url}/#${r.pin}`); q.make();
     code.innerHTML = q.createSvgTag({ cellSize: 10, margin: 40, scalable: true }); code.hidden = false;
@@ -721,4 +767,5 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && wat
 
 open(home());
 window.boot.ready();
+if (native?.info) setTimeout(() => checkUpdate().then((u) => u && toast(`Đã có bản ${u.version}. Vào Cài đặt để cập nhật`)).catch(() => {}), 8000);
 service.then(() => { if (top().root && tab === "api" && !feed && source()) browse(); }, (e) => toast(e.message));

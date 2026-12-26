@@ -31,7 +31,9 @@ import android.view.inputmethod.InputMethodManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -61,7 +63,7 @@ import org.json.JSONObject;
 public final class MainActivity extends Activity {
     /** Tên miền Google dành riêng cho nội dung nằm trong app, không bao giờ có thật trên mạng. */
     private static final String HOME = "https://appassets.androidplatform.net/";
-    private static final int PICK = 1, SAVE = 2;
+    private static final int PICK = 1, SAVE = 2, IMAGES = 3, CAMERA = 4;
 
     final ExecutorService io = Executors.newCachedThreadPool();
     private final ExecutorService disk = Executors.newSingleThreadExecutor();
@@ -76,6 +78,9 @@ public final class MainActivity extends Activity {
     private boolean tv, debug, asked, held;
     private int waiting;
     private String saving = "";
+    private final Updater updater = new Updater(this);
+    private PermissionRequest camera;
+    private ValueCallback<Uri[]> images;
 
     @SuppressLint({ "SetJavaScriptEnabled", "AddJavascriptInterface" })
     @Override protected void onCreate(Bundle b) {
@@ -124,6 +129,28 @@ public final class MainActivity extends Activity {
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { recreate(); return true; }
         });
         ui.setWebChromeClient(new WebChromeClient() {
+            // Chỉ giao diện của app mở được camera; trang phim chạy ở WebView khác, không có quyền này.
+            @Override public void onPermissionRequest(PermissionRequest r) {
+                boolean video = java.util.Arrays.asList(r.getResources()).contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE);
+                if (!video || !HOME.startsWith(r.getOrigin().toString())) { r.deny(); return; }
+                if (checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { r.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE }); return; }
+                if (camera != null) camera.deny();
+                camera = r;
+                requestPermissions(new String[] { android.Manifest.permission.CAMERA }, CAMERA);
+            }
+
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> done, FileChooserParams p) {
+                if (images != null) images.onReceiveValue(null);
+                images = done;
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), IMAGES);
+                } catch (RuntimeException e) {
+                    images = null;
+                    return false;
+                }
+                return true;
+            }
+
             @Override public boolean onConsoleMessage(ConsoleMessage m) {
                 Log.i("EmbedList", m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
                 return true;
@@ -133,6 +160,11 @@ public final class MainActivity extends Activity {
 
         player = new PlayerBox(this, tv);
         embed = new EmbedBox(this, tv);
+        String up = debug ? getIntent().getStringExtra("update") : null;
+        if (up != null) {
+            String[] u = up.split(" ");
+            io.execute(() -> { try { updater.install(u[0], Long.parseLong(u[1]), u[2], true); } catch (Exception e) { Log.i("EmbedList", "SMOKE HỎNG cập nhật: " + e); } });
+        }
         root.addView(player.view, new FrameLayout.LayoutParams(-1, -1));
         root.addView(ui, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
@@ -232,7 +264,7 @@ public final class MainActivity extends Activity {
             try {
                 JSONObject o = new JSONObject(s), args = o.optJSONObject("args"), a = args == null ? new JSONObject() : args;
                 String cmd = o.getString("cmd");
-                if (cmd.equals("http") || cmd.equals("poster")) io.execute(() -> guard(id, cmd, a));
+                if (cmd.equals("http") || cmd.equals("poster") || cmd.equals("update_install")) io.execute(() -> guard(id, cmd, a));
                 else if (cmd.equals("load") || cmd.equals("save") || cmd.startsWith("lan_")) disk.execute(() -> guard(id, cmd, a));
                 else guard(id, cmd, a);
             } catch (JSONException | RuntimeException e) {
@@ -279,6 +311,12 @@ public final class MainActivity extends Activity {
             case "keyboard": onMain(id, () -> { ui.requestFocus(); ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(ui, 0); }); break;
             case "switch_ui": onMain(id, () -> switchUi(!tv)); break;
             case "exit": onMain(id, this::askExit); break;
+            case "app_info": {
+                boolean can = debug || Updater.official(this);
+                reply(id, true, json("version", getPackageManager().getPackageInfo(getPackageName(), 0).versionName, "kind", can ? "apk" : "", "note", can ? "" : "Bản thử (Beta) không tự cập nhật."));
+                break;
+            }
+            case "update_install": updater.install(a.optString("url"), a.optLong("size"), a.optString("sha256"), debug); reply(id, true, null); break;
             case "lan_open": reply(id, true, lanOpen()); break;
             case "lan_poll": reply(id, true, lanPoll()); break;
             case "lan_close": lanClose(); reply(id, true, null); break;
@@ -399,7 +437,27 @@ public final class MainActivity extends Activity {
         }
     }
 
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        PermissionRequest r = camera;
+        if (code != CAMERA || r == null) return;
+        camera = null;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) r.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE }); else r.deny();
+    }
+
+    private static Uri[] uris(Intent data) {
+        if (data == null) return null;
+        if (data.getClipData() == null) return data.getData() == null ? null : new Uri[] { data.getData() };
+        Uri[] r = new Uri[data.getClipData().getItemCount()];
+        for (int i = 0; i < r.length; i++) r[i] = data.getClipData().getItemAt(i).getUri();
+        return r;
+    }
+
     @Override protected void onActivityResult(int code, int result, Intent data) {
+        if (code == IMAGES) {
+            if (images != null) images.onReceiveValue(result == RESULT_OK ? uris(data) : null);
+            images = null;
+            return;
+        }
         int id = waiting;
         if (id == 0) return;
         waiting = 0;
@@ -482,6 +540,7 @@ public final class MainActivity extends Activity {
         root.removeView(w);
         w.destroy();
         if (exit != null) exit.dismiss();
+        updater.close();
         super.onDestroy();
     }
 

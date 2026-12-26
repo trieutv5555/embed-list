@@ -42,6 +42,8 @@ input.focus{border-color:#fff}
 .row{margin-top:32px}
 .pin{font-size:96px;font-weight:700;letter-spacing:16px;color:#a6ecdc}
 .qr{position:absolute;top:150px;right:88px;width:560px;height:560px;border-radius:16px;overflow:hidden;background:#fff}
+.qr~p{max-width:1100px}
+canvas.qr{image-rendering:pixelated}
 .qr svg{display:block;width:560px;height:560px}
 .empty{padding:120px 88px;color:#97a1aa;font-size:32px;white-space:pre-line}
 #player{transition:opacity .2s}

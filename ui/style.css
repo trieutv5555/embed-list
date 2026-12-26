@@ -98,7 +98,34 @@ textarea{width:100%;resize:vertical;font:13px/1.5 Consolas,monospace;user-select
 body.fs #bar.lite{display:none}
 #mute .off,#mute.muted .on{display:none}
 #mute.muted .off{display:inline}
-body.nosearch #searchBox{display:none}
 #sTest{display:flex;gap:8px;margin-top:14px}
 #sReport{margin:10px 0 0;padding:10px;max-height:240px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px;font:12px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
 dialog{max-height:92vh;overflow:auto}
+#qrDlg{width:min(440px,92vw);text-align:center}
+#qrDlg h2,#qrDlg .hint-text{text-align:left}
+#qrCode,#qrVideo{display:block;margin:0 auto 12px;width:min(100%,60vh);border-radius:8px;background:#fff}
+#qrCode{image-rendering:pixelated;aspect-ratio:1}
+#qrVideo{background:#000;aspect-ratio:4/3;object-fit:cover}
+.qrBtns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.tabs #settings{flex:none;padding:6px 4px 6px 10px}
+.tabs #settings:hover{color:var(--text)}
+#srcFirst,#srcScan{flex:1}
+#setDlg section{padding:12px 0;border-top:1px solid var(--line)}
+#setDlg h2{margin-bottom:12px}
+#setDlg h3{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--dim)}
+#setDlg .options{gap:10px;font-size:14px}
+#setDlg .options h3{margin:0}
+#setDlg .options label{display:block;margin:0;color:var(--text)}
+#srcList{display:grid;gap:6px;max-height:34vh;overflow:auto;margin:-3px;padding:3px}
+#srcList:not(:empty){margin-bottom:7px}
+#srcList>div{display:flex;align-items:center;gap:8px}
+#srcList div div{flex:1;min-width:0}
+#srcList b,#srcList small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#srcList b{font-weight:500}
+#srcList small{color:var(--dim);font-size:12px}
+.setBtns{display:flex;flex-wrap:wrap;gap:8px}
+.setBtns svg{width:15px;height:15px;fill:currentColor;vertical-align:-3px;margin-right:6px}
+#upRow{display:flex;align-items:center;gap:10px}
+#upText{flex:1}
+.tabs #settings{position:relative}
+#settings.dot::after{content:"";position:absolute;top:5px;right:0;width:8px;height:8px;border-radius:50%;background:var(--accent)}

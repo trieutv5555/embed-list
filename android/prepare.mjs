@@ -1,5 +1,5 @@
 // node android/prepare.mjs     gom giao diện vào android/app/src/main/assets
-// Cần: npm install --no-save @babel/core @babel/preset-env qrcode-generator
+// Cần: npm install --no-save @babel/core @babel/preset-env
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
@@ -20,6 +20,9 @@ for (const d of ["ui", "tv"]) {
 }
 // Điện thoại: giao diện chung với Windows, iOS.
 for (const f of fs.readdirSync(path.join(root, "ui/app"))) put(`ui/app/${f}`, `ui/app/${f}`);
+for (const f of ["share", "update"]) { put(`ui/${f}.js`, `ui/${f}.js`); put(`tv/${f}.js`, `ui/${f}.js`); }
+for (const f of fs.readdirSync(path.join(root, "ui/vendor"))) write(`ui/vendor/${f}`, read(`ui/vendor/${f}`)); // Đã chạy được trên máy cũ, giữ nguyên.
+for (const f of ["fflate", "qrcode"]) write(`tv/${f}.js`, read(`ui/vendor/${f}.js`));
 put("ui/app.js", "ui/app.js"); put("ui/ios.js", "ios/web-src/ios.js"); put("ui/phone.js", "android/web/phone.js");
 write("ui/style.css", read("ui/style.css")); write("ui/ios.css", read("ios/web-src/ios.css"));
 const tag = (n) => `<script src="${n}.js"></script>\n`;
@@ -28,7 +31,6 @@ write("ui/index.html", swap(swap(read("ui/index.html"), tag("api"), ["polyfill",
 write("tv/tv.js", down(`(() => {${label(read("webos/app/tv.js"))}\n${process.env.TV_TEST ? "window.tvEval = (c) => eval(c);" : ""}})();`));
 put("tv/tv-native.js", "android/web/tv-native.js");
 write("tv/tv.css", read("webos/app/tv.css") + read("android/web/tv-native.css"));
-write("tv/qr.js", "/* qrcode-generator, (c) Kazuhiko Arase, MIT */\n" + fs.readFileSync(req.resolve("qrcode-generator"), "utf8"));
 let html = swap(read("webos/app/index.html"), '<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="viewport" content="width=1920">');
 html = swap(html, "<script>\n// ES5", ["polyfill", "core", "bridge", "tv-native"].map(tag).join("") + "<script>\n// ES5");
 html = swap(html, '["phần bổ sung", script("polyfill.js")], ', ""); html = swap(html, ', ["phụ đề", script("core.js")]', "");

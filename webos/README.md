@@ -8,7 +8,7 @@ Dùng chung phần đọc nguồn (`ui/api.js`, `ui/site.js`) và phụ đề (`
 ## Đóng gói
 
 ```
-npm install --no-save @babel/core @babel/preset-env hls.js qrcode-generator @webos-tools/cli
+npm install --no-save @babel/core @babel/preset-env hls.js @webos-tools/cli
 node webos/build.mjs
 npx ares-package -n webos/dist/app webos/dist/service
 ```

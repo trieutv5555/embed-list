@@ -17,3 +17,10 @@ assert.equal(A.searchUrl({ list: "https://a.com/x?page=1", search: "" }, "đảo
 assert.equal(A.searchUrl({ list: "https://a.com/x", search: "https://b.com/s?keyword=.....&limit=20" }, "ab", 2), "https://b.com/s?keyword=ab&limit=20&page=2");
 assert.equal(A.searchOk("https://b.com/s?limit=20"), false);
 console.log("ok");
+// Lọc phim đã tải khi nguồn không có API tìm kiếm.
+{
+  const l = [["Đấu Phá Thương Khung", "Battle 2023"], ["Phim Hài Tết", "Tập 3"], ["Người Nhện", "Spider-Man"]].map(([name, sub]) => ({ name, sub })), f = (q) => A.filter(l, q).map((m) => m.name);
+  const eq = require("node:assert").deepEqual;
+  eq(f("dau pha"), ["Đấu Phá Thương Khung"]); eq(f("KHUNG đấu"), ["Đấu Phá Thương Khung"]); eq(f("spider"), ["Người Nhện"]); eq(f("  "), l.map((m) => m.name)); eq(f("không có"), []);
+  eq(["Máy chủ trả về lỗi 404", "Link này không trả về JSON hay trang web"].map(A.noSearch), [true, true]); eq(["Máy chủ trả về lỗi 503", "Máy chủ không trả lời sau 20 giây"].map(A.noSearch), [false, false]);
+}

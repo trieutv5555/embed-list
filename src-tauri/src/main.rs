@@ -9,6 +9,7 @@ mod poster;
 mod relay;
 mod sniff;
 mod surface;
+mod update;
 
 use mpv::Mpv;
 use playlist::Entry;
@@ -57,6 +58,53 @@ fn focus_ui(app: &AppHandle) {
 
 fn notify(app: &AppHandle, event: &str, payload: Value) {
     let _ = app.emit_to(EventTarget::webview("main"), event, payload);
+}
+
+// ---------- Cập nhật ----------
+
+fn exe_dir() -> Res<PathBuf> {
+    std::env::current_exe().map_err(err)?.parent().map(Path::to_path_buf).ok_or("Không thấy thư mục của app".into())
+}
+
+#[tauri::command]
+fn app_info(app: AppHandle) -> Res<Value> {
+    let version = app.package_info().version.to_string();
+    if is_beta(&app) {
+        return Ok(json!({ "version": version, "kind": "", "note": "Bản thử (Beta) không tự cập nhật." }));
+    }
+    Ok(json!({ "version": version, "kind": update::kind(&exe_dir()?) }))
+}
+
+#[tauri::command]
+async fn update_install(app: AppHandle, st: State<'_, App>, url: String, size: u64, sha256: String) -> Res<()> {
+    if is_beta(&app) || !update::allowed(&url) || size > 300 << 20 {
+        return Err("Link cập nhật không hợp lệ".into());
+    }
+    let mut res = request(http_url(&url)?, "EmbedList", "", "*/*").await?;
+    if !res.status().is_success() {
+        return Err(format!("Máy chủ trả về lỗi {}", res.status().as_u16()));
+    }
+    let (mut file, mut told) = (Vec::with_capacity(size as usize), 0);
+    while let Some(c) = res.chunk().await.map_err(err)? {
+        file.extend_from_slice(&c);
+        if file.len() as u64 > size {
+            break;
+        }
+        if file.len() - told > 1 << 20 {
+            told = file.len();
+            notify(&app, "update", json!({ "done": told, "total": size }));
+        }
+    }
+    if file.len() as u64 != size || update::sha256(&file) != sha256 {
+        return Err("File tải về bị hỏng, thử lại sau".into());
+    }
+    // mpv đang mở thì file của nó bị khoá, không chép đè được.
+    if let Some(m) = st.mpv.lock().await.take() {
+        m.stop().await;
+    }
+    update::install(&file, &exe_dir()?, &std::env::temp_dir()).map_err(err)?;
+    app.exit(0);
+    Ok(())
 }
 
 // ---------- Danh sách ----------
@@ -619,7 +667,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             load_library, save_library, parse_links, import_file, import_dropped, export_file, fetch_text, find_subs, poster, probe,
-            embed_open, embed_place, embed_close, mpv_play, mpv_command, mpv_stop, video_place, set_fullscreen
+            embed_open, embed_place, embed_close, mpv_play, mpv_command, mpv_stop, video_place, set_fullscreen, app_info, update_install
         ])
         .build(tauri::generate_context!())
         .expect("không khởi động được app")

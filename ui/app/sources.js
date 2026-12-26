@@ -7,7 +7,7 @@ function showTab() {
   $("search").placeholder = m === "mine" ? "Tìm theo tên hoặc link" : "Tìm phim";
   if (m === "eps") { $("server").hidden = true; $("keep").hidden = true; }
   $("list").scrollTop = 0; draw();
-  if (!play) message(m === "recent" ? (recents.length ? "Chọn mục để xem tiếp." : "Chưa có gì đang xem dở.") : m !== "mine" ? (source() ? "Chọn một phim để xem các tập." : "Bấm Thêm để dán link API hoặc trang phim.")
+  if (!play) message(m === "recent" ? (recents.length ? "Chọn mục để xem tiếp." : "Chưa có gì đang xem dở.") : m !== "mine" ? (source() ? "Chọn một phim để xem các tập." : "Bấm Thêm nguồn phim để dán link API hoặc trang phim.")
     : items.length ? "Chọn một mục trong danh sách để xem." : "Danh sách đang trống.\nBấm Thêm link để dán link embed, hoặc kéo file .m3u vào đây.");
 }
 function setTab(tab) {
@@ -25,7 +25,9 @@ $("tabRecent").onclick = () => setTab("recent");
 function listSources() {
   $("source").replaceChildren(...settings.sources.map((s) => new Option(s.name, s.id)));
   if (!source()) settings.source = settings.sources[0]?.id ?? 0;
-  $("source").value = settings.source; $("source").hidden = $("srcEdit").hidden = $("refresh").hidden = !settings.sources.length;
+  const none = !settings.sources.length;
+  $("source").value = settings.source; $("source").hidden = $("refresh").hidden = none;
+  $("srcFirst").hidden = $("srcScan").hidden = !none;
 }
 $("source").onchange = (e) => { settings.source = +e.target.value; resetSearch(); save(); showTab(); browse(); };
 async function editSource(s) {
@@ -98,6 +100,21 @@ async function checkSource() {
 $("sCheck").onclick = () => { if ($("sList").reportValidity()) checkSource(); };
 $("sCopy").onclick = () => navigator.clipboard.writeText($("sReport").textContent).then(() => { $("sCopy").textContent = "Đã sao chép"; setTimeout(() => { $("sCopy").textContent = "Sao chép kết quả"; }, 1500); }).catch(() => getSelection().selectAllChildren($("sReport")));
 
-$("srcAdd").onclick = () => editSource(null);
-$("srcEdit").onclick = () => editSource(source());
+$("srcAdd").onclick = $("srcFirst").onclick = () => editSource(null);
+
+// ---------- Cài đặt ----------
+$("settings").onclick = () => {
+  $("srcList").replaceChildren(...settings.sources.map((s) => {
+    const d = document.createElement("div"), t = document.createElement("div"), n = document.createElement("b"), h = document.createElement("small"), e = document.createElement("button");
+    n.textContent = s.name; h.textContent = host(s.list); t.append(n, h);
+    e.type = "button"; e.textContent = "Sửa"; e.dataset.go = ""; e.setAttribute("aria-label", "Sửa nguồn " + s.name); e.onclick = () => editSource(s);
+    d.append(t, e);
+    return d;
+  }));
+  $("clear").textContent = shown.length < items.length ? `Xoá ${shown.length} mục đang lọc` : "Xoá tất cả";
+  $("clear").disabled = !shown.length; $("export").disabled = !shown.length;
+  open($("setDlg"));
+};
+// Nút mở hộp thoại khác: đóng Cài đặt trước rồi mới chạy việc của nút.
+$("setDlg").addEventListener("click", (e) => { if (e.target.closest("[data-go]")) $("setDlg").close(); }, true);
 

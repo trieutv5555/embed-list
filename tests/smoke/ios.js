@@ -12,6 +12,11 @@
   };
   const rowsNow = () => document.querySelectorAll(".row"), playing = (from = 1) => play?.stage === "mpv" && play.loaded && play.time > from;
   await step("giao diện mở được, thấy phim", () => mode() === "movies" && rowsNow().length > 5);
+  $("settings").click(); await step("mở Cài đặt, thấy phiên bản", () => $("setDlg").open && /Đang dùng bản \d/.test($("upText").textContent) && $("upBtn").hidden);
+  $("srcQr").click(); let codes = null;
+  await step("tạo mã QR rồi đọc lại", () => { try { const c = $("qrCode"), px = c.getContext("2d").getImageData(0, 0, c.width, c.height); codes = Share.collector().add(jsQR(px.data, px.width, px.height).data); return codes.sources.length === settings.sources.length; } catch { return false; } }, 15);
+  say("CHỤP qr"); await wait(2000);
+  $("qrScan").click(); await step("không có camera thì báo rõ", () => /không có camera/.test($("qrText").textContent), 15); $("qrDlg").close();
   rowsNow()[0].click(); await step("vào phim thấy các tập", () => mode() === "eps" && rowsNow().length === 3);
   rowsNow()[0].click(); await step("bắt luồng từ trang ngầm rồi phát", playing);
   say("CHỤP phat"); await wait(3000);

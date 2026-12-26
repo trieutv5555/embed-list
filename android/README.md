@@ -9,7 +9,7 @@ Một APK dùng cho cả hai, cần Android 6 trở lên và Android System WebV
 ## Build
 
 ```
-npm install --no-save @babel/core @babel/preset-env qrcode-generator
+npm install --no-save @babel/core @babel/preset-env
 node android/prepare.mjs
 gradle -p android assembleRelease
 ```
