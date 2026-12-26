@@ -5,8 +5,8 @@ python3 tests/smoke/server.py media > server.log 2>&1 &
 adb reverse tcp:8790 tcp:8790
 adb install -r -g "$APK" || exit 1
 adb shell settings put global window_animation_scale 0
-adb logcat -c
-adb logcat -v raw EmbedList:V AndroidRuntime:E '*:S' > log.txt &
+adb logcat -c; : > log.txt
+adb logcat -v raw EmbedList:V AndroidRuntime:E '*:S' >> log.txt &
 adb shell am start -W -n $P/vn.embedlist.MainActivity --es ui $KIND --es smoke smoke-$KIND.js
 shot() {
   adb exec-out screencap -p > s.png && convert s.png -resize 480x480 -quality 45 s.jpg && { echo "ẢNH $1"; base64 -w0 s.jpg; echo; }
