@@ -8,6 +8,7 @@
 | `node tests/ui.test.js` | thứ tự nạp các file trong `ui/app` |
 | `node tests/api.test.js`, `node tests/site.test.js` | đọc API và trang phim |
 | `sh tests/android/core.sh` | phần Java không cần Android |
+| tab Actions, **Build iOS** hoặc **Build Android**, tích ô chạy thử | app thật trên máy ảo iPhone, điện thoại và tivi Android |
 
 ## Bộ ca chung (`tests/shared`)
 
