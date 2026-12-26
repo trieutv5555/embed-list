@@ -51,7 +51,8 @@
   // ---------- Trang web ----------
   let page = null;
   const close = (r) => { const p = page; page = null; clearTimeout(p.timer); p.finder.stop(); nativeCall("embed_close"); p.done(r); };
-  const peek = (url, h) => nativeCall("peek", { url, referer: h.referer || "", origin: h.origin || "", userAgent: h.user_agent || "" });
+  const peek = (...a) => (tidy ??= Finder.polite((url, h) => nativeCall("peek", { url, referer: h.referer || "", origin: h.origin || "", userAgent: h.user_agent || "" }), Finder.net))(...a); // finder.js nạp sau file này.
+  let tidy = null;
   const openPage = (i, hidden, skip) => new Promise((done) => {
     if (page) close(null);
     const id = ++seq, mine = () => page && page.id === id;

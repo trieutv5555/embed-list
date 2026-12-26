@@ -77,16 +77,16 @@ function sendSubs(p) {
 }
 
 /** Tải thử vài KB đầu của một link, để bộ tìm link xem nội dung thật. */
-const peek = (url, h = {}) => invoke("peek", { url, referer: h.referer || "", origin: h.origin || "", cookie: h.cookie || "", userAgent: h.user_agent || browserUA });
+const peek = Finder.polite((url, h) => invoke("peek", { url, referer: h.referer || "", origin: h.origin || "", cookie: h.cookie || "", userAgent: h.user_agent || browserUA }), Finder.net);
 /** Bộ lọc link đọc từ mã trang: bỏ link hỏng, giả, ngắn dưới 3 phút. */
-const checker = (own, ua, all = false) => { const looks = new Map(); return (list, page) => {
+const checker = (own, ua, all = false, alive) => { const looks = new Map(); return (list, page) => {
   const referer = own || originOf(page);
-  if (!looks.has(referer)) looks.set(referer, Finder.looker(peek, { referer, user_agent: ua }));
+  if (!looks.has(referer)) looks.set(referer, Finder.looker((u, h) => peek(u, h, alive), { referer, user_agent: ua }));
   return Finder.check(list, looks.get(referer), { all });
 }; };
-const findLink = (i, skip) => {
-  const check = checker(i.referer, i.user_agent);
-  return Site.resolve(i.url, siteGet(i.referer, i.user_agent, i.url), { eps: false, check: (l, p) => check(skip ? l.filter((x) => !skip.has(x.url)) : l, p) }).catch(() => null); // Trang chặn GET: để WebView thử.
+const findLink = (i, skip, alive) => {
+  const check = checker(i.referer, i.user_agent, false, alive);
+  return Site.resolve(i.url, siteGet(i.referer, i.user_agent, i.url, alive), { eps: false, check: (l, p) => check(skip ? l.filter((x) => !skip.has(x.url)) : l, p) }).catch(() => null); // Trang chặn GET: để WebView thử.
 };
 /** Lấy sẵn link của tập sau khi gần hết tập, để chuyển tập gần như không phải chờ. */
 const ahead = new Map();
@@ -146,7 +146,7 @@ function find(p, bad = "", readCode = true) {
   clearTimeout(p.lead);
   p.lead = setTimeout(openPage, i.page || isOdd(i.url) ? PAGE_AFTER.page : PAGE_AFTER.embed);
   // Tập này có thể đang được lấy sẵn từ tập trước: chờ kết quả đó thay vì tải lại.
-  (!bad && ahead.get(i.url) || findLink(i, p.skip)).then((r) => {
+  (!bad && ahead.get(i.url) || findLink(i, p.skip, () => play === p && p.stage === "sniff")).then((r) => {
     if (play !== p) return;
     for (const u of r?.subs ?? []) addSub(p, u);
     if (!alive()) return;

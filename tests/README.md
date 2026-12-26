@@ -22,12 +22,14 @@ Gặp lỗi mới thì thêm ca vào đây trước, rồi mới sửa mã.
 
 ## Đo việc tìm link (`tests/find`)
 
-`bench.py` chạy giao diện thật trong Chromium với 32 trang phim giả (`scenes.py`), mỗi lượt mạng trễ 0,12 giây. Thêm `--android` để giả lập WebView không cho xem nội dung trả lời. Đưa đường dẫn một bản mã khác để so sánh. Chuẩn bị: `pip install playwright`.
+`bench.py` chạy giao diện thật trong Chromium với 34 trang phim giả (`scenes.py`), mỗi lượt mạng trễ 0,12 giây. Thêm `--android` để giả lập WebView không cho xem nội dung trả lời. Đưa đường dẫn một bản mã khác để so sánh. Chuẩn bị: `pip install playwright`.
 
-| | Bắt đúng | Trung vị | Trung bình | Chậm nhất | App tự gửi mỗi lần |
-| --- | --- | --- | --- | --- | --- |
-| 0.9.0 | 24/32 (75%) | 1,06 giây | 1,46 giây | 3,65 giây | 1,3 request |
-| Bộ chấm điểm chung | 32/32 (100%) | 0,57 giây | 0,78 giây | 3,33 giây | 3,1 request |
-| Như trên, `--android` | 32/32 (100%) | 0,56 giây | 0,73 giây | 3,32 giây | 3,5 request |
+| | Bắt đúng | Trung vị | Trung bình | Chậm nhất | App tự gửi mỗi lần | Dồn nhất vào một máy chủ |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.9.0 | 25/34 (74%) | 1,06 giây | 1,50 giây | 3,66 giây | 1,6 (nhiều nhất 13) | 12 request/giây |
+| 0.10.0 | 34/34 (100%) | 0,65 giây | 0,89 giây | 3,32 giây | 3,4 (nhiều nhất 8) | 6 request/giây |
+| 0.10.0, `--android` | 34/34 (100%) | 0,61 giây | 0,95 giây | 6,43 giây | 3,9 (nhiều nhất 13) | 6 request/giây |
 
-24 cảnh đầu có trước khi viết thuật toán, 8 cảnh sau viết khi đã xong để kiểm tra chéo. Đây là trang giả, tỷ lệ ngoài đời sẽ thấp hơn. Gặp trang thật bị sai thì thêm cảnh rút gọn của nó vào `scenes.py` trước rồi mới sửa.
+Mọi request app tự gửi khi tìm link đi qua `Finder.net`: mỗi máy chủ tối đa 2 cùng lúc và 6 trong 5 giây, gặp 429 thì nghỉ 30 giây.
+
+24 cảnh đầu có trước khi viết thuật toán, 10 cảnh sau viết khi đã xong để kiểm tra chéo. Đây là trang giả, tỷ lệ ngoài đời sẽ thấp hơn. Gặp trang thật bị sai thì thêm cảnh rút gọn của nó vào `scenes.py` trước rồi mới sửa.

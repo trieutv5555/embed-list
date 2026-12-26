@@ -89,6 +89,8 @@ on("f5", "/v/phim.mp4", mp4_tail(6000), "video/mp4"); on("z5", "/e", page(f"<vid
 on("f6", "/v/tap.m3u8", seg_list(4), HLS); script("z6", "hls('http://f6.test:{P}/v/tap.m3u8')"); scene("tập ngắn 4 phút, không có gì khác", u("z6", "/e"), u("f6", "/v/tap.m3u8"))
 g = film("f7"); on("ad7", "/vast/loop.m3u8", seg_list(0, live=True), HLS); script("z7", f"hls('{u('ad7', '/vast/loop.m3u8')}');setTimeout(()=>hls('{g}'),600)"); scene("quảng cáo giả dạng kênh trực tiếp", u("z7", "/e"), g)
 g = film("f8"); on("z8", "/e", page("<script>const r='" + "{REV:" + g + "}" + "';hls(r.split('').reverse().join(''))</script>")); scene("link viết ngược", u("z8", "/e"), g)
+g = film("g1"); on("q1", "/e", page("<script src='/p.js'></script>")); on("q1", "/p.js", f"for(let i=0;i<60;i++)fetch('http://g1.test:{{P}}/api/tin/'+i).catch(()=>0);for(let i=0;i<30;i++)fetch('http://g1.test:{{P}}/v/chet'+i+'.m3u8').catch(()=>0);setTimeout(()=>hls('{g}'),1500)", "text/javascript"); scene("trang gọi dồn 90 link rác", u("q1", "/e"), g)
+g = film("g2"); on("q2", "/e", page("".join(f"<iframe src='{u('q2f', f'/k{i}')}'></iframe>" for i in range(12)) + "<script>setTimeout(()=>hls(['" + g[:12] + "','" + g[12:] + "'].map(x=>x).join('')),1200)</script>")); [on("q2f", f"/k{i}", page("<iframe src='" + u("q2f", f"/n{i}") + "'></iframe>")) for i in range(12)]; scene("12 khung lồng nhau không có phim", u("q2", "/e"), g)
 
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"

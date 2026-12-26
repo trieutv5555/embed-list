@@ -152,21 +152,72 @@ const Finder = (() => {
     return (await Promise.all(jobs)).filter(Boolean).sort((a, b) => (Math.abs(a.score - b.score) > 9 ? b.score - a.score : a.n - b.n));
   }
 
+  /**
+   * Cổng chung cho mọi request app tự gửi khi tìm link, để không dồn dập vào máy chủ nào: mỗi máy chủ tối đa `host` request cùng lúc
+   * và `burst` request trong `span` ms, tất cả cộng lại tối đa `total` cùng lúc và `all` trong `span` ms. Quá thì xếp hàng.
+   * Máy chủ báo 429 thì ngừng gửi tới đó `rest` ms. `alive()` trả về false khi không cần kết quả nữa: bỏ luôn, không gửi.
+   */
+  const GONE = "Không cần nữa";
+  function gate({ total = 4, host = 2, burst = 6, all = 12, span = 5000, rest = 30000, now = Date.now } = {}) {
+    const hosts = new Map(), queue = [];
+    let busy = 0, sent = [], timer = 0;
+    const of = (h) => { if (!hosts.has(h)) hosts.set(h, { busy: 0, sent: [], until: 0 }); return hosts.get(h); };
+    function pump() {
+      clearTimeout(timer);
+      const t = now(), fresh = (l) => l.filter((x) => t - x < span);
+      sent = fresh(sent);
+      let wake = Infinity;
+      for (let n = 0; n < queue.length;) {
+        const q = queue[n], h = of(q.host);
+        if (!q.alive()) { queue.splice(n, 1); q.no(GONE); continue; }
+        if (h.until > t) { queue.splice(n, 1); q.no(`Máy chủ báo quá nhiều request, thử lại sau ${Math.ceil((h.until - t) / 1000)} giây`); continue; }
+        h.sent = fresh(h.sent);
+        if (h.sent.length >= burst) wake = Math.min(wake, h.sent[0] + span - t);
+        if (sent.length >= all) wake = Math.min(wake, sent[0] + span - t);
+        if (busy >= total || h.busy >= host || h.sent.length >= burst || sent.length >= all) { n++; continue; }
+        queue.splice(n, 1);
+        busy++; h.busy++; h.sent.push(t); sent.push(t);
+        const done = () => { busy--; h.busy--; pump(); };
+        q.job().then((r) => { if (r?.status === 429) h.until = now() + rest; q.ok(r); done(); }, (e) => { if (/\b429\b/.test(String(e?.message ?? e))) h.until = now() + rest; q.no(e); done(); });
+      }
+      if (hosts.size > 200) for (const [k, h] of hosts) if (!h.busy && h.until < t && !fresh(h.sent).length) hosts.delete(k);
+      if (wake < Infinity) timer = setTimeout(pump, Math.max(wake, 20));
+    }
+    return { run: (url, job, alive = () => true) => new Promise((ok, no) => { queue.push({ host: toUrl(url)?.host ?? "", job: async () => job(), alive, ok, no }); pump(); }) };
+  }
+  /** Tải thử qua cổng, nhớ kết quả 30 giây để bước đọc mã trang và bước bắt request không hỏi lại cùng một link. */
+  function polite(peek, net) {
+    const memo = new Map();
+    const ask = (url, h = {}, alive) => {
+      const k = [key(url), h.referer, h.origin, h.cookie].join("\n"), old = memo.get(k), t = Date.now();
+      // Lần tìm trước bị bỏ dở lúc còn xếp hàng: lần này tự hỏi lại.
+      if (old && t - old.at < 30000) return old.r.catch((e) => { if (e !== GONE) throw e; return ask(url, h, alive); });
+      for (const [x, v] of memo) if (t - v.at >= 30000 || memo.size > 30) memo.delete(x);
+      const r = net.run(url, () => peek(url, h), alive);
+      memo.set(k, { at: t, r });
+      r.catch(() => { if (memo.get(k)?.r === r) memo.delete(k); });
+      return r;
+    };
+    return ask;
+  }
+
   /** Nhớ kết quả tải thử trong một lần tìm: cùng một link không tải hai lần, tối đa 4 link cùng lúc. */
   function looker(peek, headers) {
-    const memo = new Map(), wait = [];
+    const memo = new Map(), wait = [], early = new Map(), known = new Set();
     let busy = 0;
     const run = () => { while (busy < 4 && wait.length) { busy++; wait.shift()(); } };
     const look = (url, h) => {
       const k = key(url);
       if (!memo.has(k)) memo.set(k, new Promise((ok, no) => {
+        early.set(k, ok);
         wait.push(() => Promise.resolve(peek(url, h ?? headers)).then(ok, no).finally(() => { busy--; run(); }));
         run();
       }));
       return memo.get(k);
     };
     /** Nội dung trang đã tải sẵn: khỏi hỏi máy chủ lần nữa, dùng được cả với link chỉ cho tải một lần. */
-    look.know = (url, r) => { memo.set(key(url), Promise.resolve(r)); };
+    look.know = (url, r) => { const k = key(url); known.add(k); early.get(k)?.(r); memo.set(k, Promise.resolve(r)); };
+    look.known = (url) => known.has(key(url));
     look.has = (url) => memo.has(key(url));
     return look;
   }
@@ -177,8 +228,9 @@ const Finder = (() => {
    */
   function session({ page, peek, dig = () => [], onFound, onSub = () => {}, skip = new Set(), min = MIN, bodies = false, now = Date.now }) {
     const all = new Map(), children = new Set(), segs = new Map(), hosts = new Set([toUrl(page)?.hostname]), odd = new Set();
-    const look = looker(peek);
-    let last = now(), over = false, timer = 0, asked = false, order = 0;
+    const look = looker((u, h) => peek(u, h, () => !over && !look.known(u)));
+    const pool = [];
+    let tested = 0, quota = 16, busy = 0, waiting = 0, last = now(), over = false, timer = 0, asked = false, order = 0;
 
     const headers = (c) => ({ referer: c.referer, origin: c.origin, cookie: c.cookie, user_agent: c.user_agent });
     const nearBy = (c) => { const h = toUrl(c.referer)?.hostname; return !h || hosts.has(h); };
@@ -191,7 +243,7 @@ const Finder = (() => {
       const best = ready()[0];
       if (!best) return;
       const v = value(best), n = now(), // Link tới trước mà chưa xem xong có thể là danh sách gốc của link đang dẫn đầu.
-        open = [...all.values()].some((c) => !c.info && (c.kind === "manifest" || c.order < best.order) && !children.has(key(c.url)));
+        open = [...all.values()].some((c) => !c.info && (c.checking || tested < quota) && (c.kind === "manifest" || c.order < best.order) && !children.has(key(c.url)));
       const tier = v >= FAIR ? "fair" : "weak";
       let due = v >= SURE ? (open ? best.at + 500 : n) : Math.min(Math.max(last, best.at) + QUIET[tier], best.at + CAP[tier]);
       if (v < SURE && open) due = Math.min(Math.max(due, n + 150), best.at + CAP[tier]);
@@ -201,11 +253,33 @@ const Finder = (() => {
     }
     const stream = (c) => ({ url: c.url, referer: c.referer || "", origin: c.origin || "", cookie: c.cookie || "", user_agent: c.user_agent || "" });
 
-    async function verify(c) {
-      if (c.checking || c.info) return;
+    /** Mỗi lúc xem 3 link, link có đuôi quen và link mới nhất đi trước, để link rác không chiếm lượt của phim. Cả lần tìm có hạn mức. */
+    function verify(c) {
+      if (over || c.checking || c.info) return;
+      if (look.has(c.url)) return void test(c);
+      if (!pool.includes(c)) pool.push(c);
+      feed();
+    }
+    function feed() {
+      while (!over && busy < 3 && tested < quota && pool.length) {
+        pool.sort((a, b) => (a.kind === "odd") - (b.kind === "odd") || b.order - a.order);
+        const c = pool.shift();
+        if (c.checking || c.info) continue;
+        busy++;
+        test(c).finally(() => { busy--; feed(); });
+      }
+    }
+    async function test(c) {
+      if (c.checking || c.info || over) return;
+      if (!look.has(c.url)) tested++;
       c.checking = true;
       let info;
-      try { info = await inspect((u) => look(u, headers(c)), c.url); }
+      try { info = await inspect(async (u) => {
+        const r = await look(u, headers(c));
+        // Biết ngay các bản con, để không chọn nhầm một bản con trong lúc còn đang xem danh sách gốc.
+        if (u === c.url && r.head?.includes("#EXT-X-STREAM-INF")) for (const v of read(r.head, r.url || u).variants ?? []) children.add(key(v));
+        return r;
+      }, c.url); }
       catch { info = { kind: "none", late: true }; }
       // Trang tải được mà app hỏi lại thì bị từ chối (link dùng một lần, đòi cookie riêng): vẫn giữ, nhưng ít tin hơn.
       if (info.kind === "none" && c.seen && (info.status >= 400 || info.late)) info = { kind: "none" };
@@ -215,6 +289,8 @@ const Finder = (() => {
       for (const u of info.segs ?? []) segs.set(key(u), c);
       decide();
     }
+    /** Đợi trang nhận xong nội dung để dùng ké. Trang đang gọi dồn thì trả lời về chậm hơn, đợi lâu hơn. */
+    const later = (f) => { waiting++; setTimeout(() => { waiting--; f(); }, Math.min(700 + 100 * Math.max(0, waiting - 4), 3000)); };
     function add(e, kind, extra = {}) {
       const k = key(e.url);
       if (skip.has(e.url) || children.has(k)) return null;
@@ -250,13 +326,13 @@ const Finder = (() => {
           const c = add(e, kind);
           if (!c || c.info || c.checking) return;
           // Trang sắp nhận được nội dung này: đợi một nhịp để dùng luôn, khỏi tải lần hai.
-          if (bodies && !e.status && !list && e.kind !== "media") setTimeout(() => verify(c), 700); else verify(c);
+          if (bodies && !e.status && !list && e.kind !== "media") later(() => verify(c)); else verify(c);
           return;
         }
         // Link không đuôi hoặc đuôi lạ do trang gọi ngầm: tải thử xem có phải danh sách phát không.
         if (e.kind && e.kind !== "xhr" && e.kind !== "media" || STATIC.test(extOf(toUrl(e.url).pathname)) || /html|json|javascript|css|^image\/(?!bmp)|font|mp2t|^audio/.test(type)) { odd.add(k); return; }
-        const tryOdd = () => { if (over || odd.has(k) || odd.size > 60) return; odd.add(k); const c = add(e, "odd"); if (c) verify(c); };
-        if (e.status || e.kind === "media") tryOdd(); else setTimeout(tryOdd, bodies ? 700 : 0);
+        const tryOdd = () => { if (over || odd.has(k)) return; odd.add(k); const c = add(e, "odd"); if (c) verify(c); };
+        if (e.status || e.kind === "media") tryOdd(); else if (bodies) later(tryOdd); else tryOdd();
       },
       /** Link đã xem xong ở nơi khác, đọc từ mã của trang `code`. */
       offer(s, code) {
@@ -268,7 +344,7 @@ const Finder = (() => {
         decide();
       },
       /** Từ lúc này, request mới là do người dùng bấm trong trang. */
-      touched() { asked = true; },
+      touched() { asked = true; quota += 10; feed(); },
       /** Link vừa chọn phát không được: đưa link tốt kế tiếp, null nếu hết. */
       next(url) {
         const c = all.get(key(url)); if (c) c.failed = true;
@@ -288,6 +364,6 @@ const Finder = (() => {
     };
   }
 
-  return { ADS, MIN, SURE, FAIR, isAd, classify, isSubtitle, read, inspect, score, check, looker, session };
+  return { ADS, MIN, SURE, FAIR, isAd, classify, isSubtitle, read, inspect, score, check, looker, gate, polite, net: gate(), session };
 })();
 if (typeof module !== "undefined") module.exports = { Finder };

@@ -64,7 +64,7 @@ async function getText(url, referer = "", userAgent = "", body = "") {
   return r.text;
 }
 /** GET cho một nguồn, gửi Referer như trình duyệt trừ khi nguồn đặt riêng. */
-const getter = (own, ua, start) => (url, from, body) => getText(url, own || (from ? (originOf(from) === originOf(url) ? from : originOf(from)) : originOf(start)), ua, body);
+const getter = (own, ua, start, alive) => (url, from, body) => Finder.net.run(url, () => getText(url, own || (from ? (originOf(from) === originOf(url) ? from : originOf(from)) : originOf(start)), ua, body), alive);
 
 // ---------- Màn hình và di chuyển bằng remote ----------
 const stack = [];
@@ -554,7 +554,7 @@ function stop() {
 }
 
 /** Có phần máy thì xem nội dung thật của link để bỏ link hỏng, giả, ngắn dưới 3 phút. webOS chưa có. */
-const checker = (i, all = false) => window.NativeTV ? (list, page) => Finder.check(list, Finder.looker(NativeTV.peek, { referer: i.referer || originOf(page), user_agent: i.user_agent }), { all }) : null;
+const checker = (i, all = false, alive) => window.NativeTV ? (list, page) => Finder.check(list, Finder.looker((u, h) => NativeTV.peek(u, h, alive), { referer: i.referer || originOf(page), user_agent: i.user_agent }), { all }) : null;
 const isDirect = (u) => /\.(m3u8|mpd|mp4|mkv|webm|ts)$/i.test(new URL(u).pathname);
 /** Thứ tự: link có sẵn còn mới, rồi GET trang để đọc link, cuối cùng mới mở trang. */
 async function findStream(p) {
@@ -566,7 +566,8 @@ async function findStream(p) {
   if (direct) return playStream(p, add(i.url, ""));
   if (i.stream && !stale && !p.tried.has(i.stream)) return playStream(p, add(i.stream, originOf(i.from || i.url)));
   mid("Đang đọc trang " + host(i.url) + "…");
-  const check = checker(i), get = getter(i.referer, i.user_agent, i.url);
+  let done = false;
+  const wanted = () => alive() && !done, check = checker(i, false, wanted), get = getter(i.referer, i.user_agent, i.url, wanted);
   const read = Site.resolve(i.url, get, { eps: false, check: check && ((l, page) => check(l.filter((x) => !p.tried.has(x.url)), page)) }).catch(() => null);
   let r = null, s = null, page = null;
   const pick = (x) => { r = x; return (s = x?.streams.find((y) => !p.tried.has(y.url)) ?? null); };
@@ -580,7 +581,7 @@ async function findStream(p) {
       page = native.sniff(i, p.tried);
       const g = await Promise.race([page.then((x) => x || read.then((y) => (pick(y), null))), read.then((x) => (pick(x) ? null : page))]);
       if (!alive()) return;
-      if (g) return playStream(p, g);
+      if (g) { done = true; return playStream(p, g); }
       if (s) native.cancel();
     }
   } else { pick(await read); if (!alive()) return; }
@@ -594,6 +595,7 @@ async function findStream(p) {
   }
   if (!s) { mid("Không đọc được link luồng từ trang này.\nChọn Mở trang để xem bằng trình phát của trang."); p.failed = true; buttons(); wake(true); return; }
   r.subs.forEach((u) => addSub(p, u));
+  done = true;
   Object.assign(i, { stream: s.url, from: r.page, got: Date.now() });
   playStream(p, add(s.url, originOf(r.page)));
 }

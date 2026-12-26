@@ -60,8 +60,26 @@ test("check: giữ thứ tự chất lượng, bỏ link giả", async () => {
   const w = net({ "https://c.test/1080.mp4": mp4(5000), "https://c.test/720.mp4": mp4(5000), "https://c.test/x.m3u8": "<html>" }), look = F.looker(w.peek, {});
   A.deepEqual((await F.check(["x.m3u8", "1080.mp4", "720.mp4"].map((u) => ({ url: "https://c.test/" + u })), look, { all: true })).map((s) => s.url), ["https://c.test/1080.mp4", "https://c.test/720.mp4"]);
 });
+const burst = (at, span) => Math.max(...at.map((t) => at.filter((x) => x >= t && x < t + span).length));
+test("cổng: không dồn dập vào một máy chủ, xếp hàng chứ không bỏ", async () => {
+  const g = F.gate({ span: 400, burst: 3, all: 5 }), at = [], by = {}; let busy = 0, top = 0;
+  const go = (h) => g.run(`https://${h}.test/x`, async () => { at.push(Date.now()); (by[h] ||= []).push(Date.now()); top = Math.max(top, ++busy); await wait(20); busy--; });
+  await Promise.all([..."aaaaaaabbbbbbccc"].map(go));
+  A.equal(at.length, 16); A.ok(top <= 4, "cùng lúc " + top); A.ok(burst(at, 380) <= 5, "tổng " + burst(at, 380)); A.ok(burst(by.a, 380) <= 3);
+});
+test("cổng: 429 thì ngừng gửi tới máy chủ đó, máy khác vẫn chạy", async () => {
+  const g = F.gate(); let n = 0; const ask = (h, r) => g.run(`https://${h}.test/`, async () => { n++; return r; });
+  await ask("a", { status: 429 }); await A.rejects(ask("a", {}), (e) => /quá nhiều request/.test(e)); await ask("b", {}); A.equal(n, 2);
+  await A.rejects(g.run("https://c.test/", async () => { throw "Máy chủ trả về lỗi 429"; })); await A.rejects(ask("c", {}), (e) => /quá nhiều/.test(e)); A.equal(n, 2);
+});
+test("cổng: hết cần thì bỏ, lần tìm sau vẫn hỏi được", async () => {
+  const g = F.gate({ host: 1 }), asked = [], p = F.polite(async (u) => { asked.push(u); await wait(60); return { status: 200 }; }, g); let live = true;
+  const a = p("https://a.test/1"), b = p("https://a.test/2", {}, () => live), c = p("https://a.test/2"); b.catch(() => {}); live = false;
+  await a; await A.rejects(b); await c; await p("https://a.test/1"); A.deepEqual(asked, ["https://a.test/1", "https://a.test/2"]);
+});
+test("trang gọi 60 link lạ: chỉ thử tối đa 16", async () => { const t = open({}); for (let i = 0; i < 60; i++) t.req("https://c.test/api/" + i); await wait(300); A.ok(t.asked.length <= 16, String(t.asked.length)); });
 (async () => {
   let bad = 0;
-  await Promise.all(tests.map(async ([name, f]) => { try { await f(); n++; } catch (e) { bad++; console.log(`HỎNG ${name}: ${e.message.split("\n").slice(0, 6).join(" ")}`); } }));
+  await Promise.all(tests.map(async ([name, f]) => { try { await f(); n++; } catch (e) { bad++; console.log(`HỎNG ${name}: ${String(e?.message ?? e).split("\n").slice(0, 6).join(" ")}`); } }));
   console.log(`${n}/${tests.length}`); process.exit(bad ? 1 : 0);
 })();
