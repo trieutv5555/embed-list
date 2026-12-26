@@ -2,7 +2,8 @@
 //   node tests/shared/relay.test.mjs <lệnh mở trạm>
 // Lệnh nhận link qua biến RELAY_URL, RELAY_REFERER, in ra dòng "RELAY http://127.0.0.1:..." rồi chờ tới khi bị tắt.
 import http from "node:http";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 
 // ---------- Nội dung mẫu ----------
 const ts = (n, seed = 0) => Buffer.from(Uint8Array.from({ length: 188 * n }, (_, i) => (i % 188 ? (i * 7 + (i >> 8) + seed) % 63 : 0x47)));
@@ -20,6 +21,8 @@ const origin = http.createServer((q, r) => {
   const line = { path: q.url, range, sent: 0 }; log.push(line);
   if (q.headers.referer !== "https://goc.test/") return r.writeHead(403).end("cam");
   if (mode === "list.vl") { const t = Buffer.from(list); return r.writeHead(200, { "Content-Type": "text/plain", "Content-Length": t.length }).end(t); }
+  if (mode === "hang") { q.socket.on("close", () => { line.closed = true; }); return; } // Nhận yêu cầu rồi im lặng.
+  if (name === "big") return big(q, r, range, line);
   if (mode === "gone") return r.writeHead(410).end("het");
   const all = name === "joined" ? joined : files[name] && Buffer.concat(files[name]);
   if (!all) return r.writeHead(404).end();
@@ -33,6 +36,21 @@ const origin = http.createServer((q, r) => {
   line.sent = to - from + 1;
   r.end(all.subarray(from, to + 1));
 });
+
+/** Đoạn phim rất lớn, sinh dần theo tốc độ trạm đọc: đo xem trạm giữ bao nhiêu trong RAM và có ngừng tải khi bị ngắt không. */
+const BIG = 200 << 20, block = ts(5000); // Dài gần 1 MB, lặp lại.
+const bigAt = (from, n) => { const at = from % block.length; return block.subarray(at, Math.min(block.length, at + n)); };
+async function big(q, r, range, line) {
+  r.on("close", () => { line.closed = true; });
+  const m = /^bytes=(\d+)-(\d*)$/.exec(range), all = bmp.length + BIG, from = m ? +m[1] : 0, to = m?.[2] ? Math.min(+m[2], all - 1) : all - 1;
+  r.writeHead(m ? 206 : 200, { "Content-Type": "image/bmp", "Content-Length": to - from + 1, ...(m && { "Content-Range": `bytes ${from}-${to}/${all}` }) });
+  for (let i = from; i <= to && !line.closed; ) {
+    const d = i < bmp.length ? bmp.subarray(i, to + 1) : bigAt(i - bmp.length, Math.min(65536, to + 1 - i));
+    i += d.length; line.sent += d.length;
+    if (!r.write(d)) await new Promise((ok) => { r.once("drain", ok); r.once("close", ok); });
+  }
+  if (!line.closed) r.end();
+}
 
 // ---------- Danh sách phát: mỗi mục là một đoạn phim, thứ tự khớp với `want` ----------
 const want = [];
@@ -53,6 +71,7 @@ for (const mode of ["range", "plain"]) {
 }
 add("gone/x", null, { code: 410 });
 add("range/khong-co", null, { code: 404 });
+list += "#EXTINF:4,\r\nrange/big\r\n#EXTINF:4,\r\nhang/x\r\n"; // Thử riêng ở cuối, không nằm trong `want`.
 list += "#EXT-X-ENDLIST";
 
 // ---------- So kết quả ----------
@@ -92,6 +111,44 @@ async function one(url, w, range) {
   check(r.h["content-type"] === (w.fake ? "video/mp2t" : "image/bmp") || r.code === 416, name, `Content-Type ${r.h["content-type"]}`);
 }
 
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), MB = (x) => (x / 1048576).toFixed(0) + " MB";
+const until = async (f, ms) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (f()) return true; return false; };
+/** RAM trạm đang giữ. Windows không có ps nên bỏ qua phần này. */
+const ram = () => process.platform === "win32" ? 0 : +spawnSync("ps", ["-o", "rss=", "-p", String(relay.pid)]).stdout.toString() * 1024;
+async function peak(work) {
+  const before = ram(); let top = before, on = true;
+  const watch = (async () => { while (on) { top = Math.max(top, ram()); await sleep(80); } })();
+  await work(); on = false; await watch;
+  return top - before;
+}
+/** Mở một yêu cầu, đọc mẩu đầu rồi ngừng đọc. */
+const stall = (url) => new Promise((ok, no) => { const q = http.get(url, { agent: false }, (r) => r.once("data", () => { r.pause(); ok(q); })); q.on("error", (e) => no(e)); });
+async function heavy(url, hang) {
+  // Ngưỡng RAM: Java tự nới vùng nhớ rồi mới dọn nên cho rộng hơn.
+  const limit = (/java/.test(cmd) ? 250 : 80) << 20, hash = createHash("sha256"), right = createHash("sha256"); let got = 0;
+  let up = await peak(() => new Promise((ok, no) => http.get(url, { agent: false }, (r) => { r.on("data", (d) => { got += d.length; hash.update(d); }); r.on("end", ok); r.on("error", no); }).on("error", no)));
+  for (let i = 0; i < BIG; ) { const d = bigAt(i, BIG - i); right.update(d); i += d.length; }
+  check(got === BIG && hash.digest("hex") === right.digest("hex"), "file 200 MB: đúng nội dung", MB(got));
+  check(up < limit, "file 200 MB: RAM không phình theo file", "tăng " + MB(up)); console.log(`  file 200 MB: RAM tăng ${MB(up)}`);
+
+  // Sáu trình phát cùng xin rồi đứng yên (như khi tạm dừng): trạm phải ngừng kéo từ máy chủ.
+  log.length = 0; let open = [];
+  up = await peak(async () => { open = await Promise.all(Array.from({ length: 6 }, () => stall(url))); await sleep(3000); });
+  const pulled = log.reduce((n, l) => n + l.sent, 0);
+  check(pulled < 6 * (24 << 20), "6 yêu cầu đứng yên: ngừng kéo từ máy chủ", "đã kéo " + MB(pulled)); check(up < limit, "6 yêu cầu đứng yên: RAM", "tăng " + MB(up));
+  console.log(`  6 yêu cầu đứng yên: đã kéo ${MB(pulled)}, RAM tăng ${MB(up)}`);
+  // Ngắt cả sáu: kết nối tới máy chủ gốc phải đóng theo.
+  for (const q of open) { q.on("error", () => {}); q.destroy(); }
+  check(await until(() => log.every((l) => l.closed), 4000), "trình phát ngắt thì huỷ tải", `${log.filter((l) => !l.closed).length}/${log.length} vẫn tải`);
+  // Ngắt khi máy chủ còn chưa trả lời. Mới bắt buộc với iOS: RELAY_CANCEL_EARLY=1.
+  if (process.env.RELAY_CANCEL_EARLY) {
+    log.length = 0; const q = http.get(hang, { agent: false }); q.on("error", () => {}); await until(() => log.length, 3000); q.destroy();
+    check(log.length === 1 && await until(() => log[0].closed, 4000), "ngắt lúc máy chủ chưa trả lời thì cũng huỷ");
+  }
+  // Sau tất cả, trạm vẫn phục vụ bình thường.
+  const r = await get(url, "bytes=188000000-188000375"); check(r.code === 206 && r.body.length === 376 && r.h["content-range"] === `bytes 188000000-188000375/${BIG}`, "xin khúc nhỏ của file lớn", `${r.code} ${r.h["content-range"]}`);
+}
+
 await new Promise((ok) => origin.listen(0, "127.0.0.1", ok));
 const [cmd, ...args] = process.argv.slice(2);
 const relay = spawn(cmd, args, { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, RELAY_URL: `http://127.0.0.1:${origin.address().port}/list.vl`, RELAY_REFERER: "https://goc.test/" } });
@@ -102,7 +159,7 @@ const root = await new Promise((ok, no) => {
 relay.removeAllListeners("exit");
 try {
   const text = (await get(root)).body.toString(), at = (p) => new URL(p, root).href;
-  const urls = text.split(/\r?\n/).filter((l) => l && !l.startsWith("#")).map(at);
+  const all = text.split(/\r?\n/).filter((l) => l && !l.startsWith("#")).map(at), [bigUrl, hangUrl] = all.splice(-2), urls = all;
   check(urls.length === want.length, "số đoạn trong danh sách", `${urls.length}, cần ${want.length}`);
   check(text.startsWith("#EXTM3U") && text.trimEnd().endsWith("#EXT-X-ENDLIST"), "đầu và cuối danh sách");
   check(new Set(urls).size === urls.length, "đoạn chung một file phải có địa chỉ riêng");
@@ -128,6 +185,7 @@ try {
   await Promise.all(Array.from({ length: 12 }, (_, i) => one(urls[0], want[0], `bytes=${i * 5000}-${i * 5000 + 4999}`)));
   await new Promise((ok) => { const q = http.get(urls[0], { agent: false }, (r) => r.once("data", () => { q.destroy(); ok(); })); q.on("error", () => {}); });
   await one(urls[0], want[0], "bytes=200-");
+  await heavy(bigUrl, hangUrl);
   check((await get(at("/sai/0.m3u8"))).code === 404, "sai mã trong địa chỉ");
   check((await get(urls[0], undefined, "POST")).code === 404, "chỉ nhận GET");
 } finally { relay.kill(); origin.close(); origin.closeAllConnections(); }

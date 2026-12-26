@@ -15,6 +15,7 @@ case $1 in
   ios)
     swiftc -o "$o/relay" ios/Sources/Relay.swift tests/shared/main.swift
     "$o/relay" cases tests/shared/cases.json
+    export RELAY_CANCEL_EARLY=1
     set -- "$o/relay" ;;
 esac
 node tests/shared/relay.test.mjs "$@"
