@@ -13,7 +13,7 @@ case $1 in
     javac -encoding UTF-8 -d "$o" android/app/src/main/java/vn/embedlist/{Http,Relay}.java tests/shared/RelayMain.java 2>&1 | grep -v '^Picked up' || true
     set -- java -cp "$o" vn.embedlist.RelayMain ;;
   ios)
-    swiftc -o "$o/relay" ios/Sources/Relay.swift ios/Sources/Download.swift tests/shared/main.swift
+    swiftc -o "$o/relay" ios/Sources/Relay.swift tests/shared/main.swift
     "$o/relay" cases tests/shared/cases.json
     export RELAY_CANCEL_EARLY=1
     set -- "$o/relay" ;;

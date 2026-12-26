@@ -9,11 +9,20 @@ final class Relay: @unchecked Sendable {
     private let headers: [String: String]
     private let cookies: [HTTPCookie]
     private let token = UUID().uuidString
-    private let loader = Loader()
+    /// Đang phục vụ, để huỷ hết khi tắt trạm.
+    private var works: [UUID: Task<Void, Never>] = [:]
+    private var stopped = false
     private let lock = NSLock()
     private var links: [Link] = []
     private var index: [Link: Int] = [:]
     private var infos: [Int: Info] = [:]
+
+    /// Phiên tải chung cho mọi trạm: giữ kết nối cho đoạn sau, không ghi phim xuống bộ nhớ tạm của hệ thống.
+    private static let session: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.urlCache = nil
+        return URLSession(configuration: c)
+    }()
 
     /// Một link gốc. `part` là khúc trong file gốc, khi nhiều đoạn phim nằm chung một file.
     private struct Link: Hashable {
@@ -158,7 +167,12 @@ final class Relay: @unchecked Sendable {
     /// Tắt trạm và huỷ mọi thứ đang tải.
     func stop() {
         listener.cancel()
-        loader.close()
+        lock.lock()
+        stopped = true
+        let all = Array(works.values)
+        works = [:]
+        lock.unlock()
+        for w in all { w.cancel() }
     }
 
     deinit { stop() }
@@ -192,14 +206,32 @@ final class Relay: @unchecked Sendable {
             let all = got + (data ?? Data())
             if all.range(of: Data("\r\n\r\n".utf8)) != nil {
                 let text = String(decoding: all, as: UTF8.self)
-                let work = Task { await self.serve(c, text) }
-                Self.watch(c, work)
+                self.begin(c, text)
             } else if ended || all.count > 16384 {
                 c.cancel()
             } else {
                 self.receive(c, all)
             }
         }
+    }
+
+    private func begin(_ c: NWConnection, _ request: String) {
+        let id = UUID()
+        lock.lock()
+        defer { lock.unlock() }
+        guard !stopped else { return c.cancel() }
+        let work = Task {
+            await self.serve(c, request)
+            self.end(id)
+        }
+        works[id] = work
+        Self.watch(c, work)
+    }
+
+    private func end(_ id: UUID) {
+        lock.lock()
+        defer { lock.unlock() }
+        works[id] = nil
     }
 
     /// Trình phát ngắt kết nối thì ngừng phục vụ, lượt tải từ máy chủ gốc cũng huỷ theo.
@@ -221,17 +253,22 @@ final class Relay: @unchecked Sendable {
         }
     }
 
-    /// Nội dung đang tải: `buf` là phần đã đọc mà chưa dùng.
+    /// Nội dung đang tải, đọc tới đâu hệ thống kéo tới đó nên không dồn cả đoạn phim vào RAM. `buf` là phần đã đọc mà chưa dùng.
+    /// Đo trên macOS: `URLSessionTask.suspend()` có lúc bị bỏ qua, còn `AsyncBytes` luôn ngừng kéo khi không ai đọc.
     private final class Body {
-        let from: Download
+        private var from: URLSession.AsyncBytes.Iterator
         var buf = Data()
-        init(_ from: Download) { self.from = from }
+        init(_ from: URLSession.AsyncBytes) { self.from = from.makeAsyncIterator() }
 
-        /// Đọc thêm một khúc vào `buf`, false khi hết.
+        /// Đọc thêm một khúc vào `buf`, false khi hết. Mạng đứt giữa chừng thì báo lỗi, không coi như đã hết.
         func more() async throws -> Bool {
-            guard let d = try await from.next() else { return false }
-            if buf.isEmpty { buf = d } else { buf.append(d) }
-            return true
+            var it = from
+            var d: [UInt8] = []
+            d.reserveCapacity(32 << 10)
+            while d.count < 32 << 10, let x = try await it.next() { d.append(x) }
+            from = it
+            if buf.isEmpty { buf = Data(d) } else { buf.append(contentsOf: d) }
+            return !d.isEmpty
         }
         func skip(_ n: Int) async throws {
             var n = n
@@ -354,17 +391,17 @@ final class Relay: @unchecked Sendable {
         }
         var ask = Self.request(link.url, headers, cookies)
         if let span { ask.setValue("bytes=\(span.0)-\(span.1)", forHTTPHeaderField: "Range") }
-        guard let load = loader.start(ask) else { return c.cancel() }
+        guard let (bytes, res) = try? await Self.session.bytes(for: ask) else { return reply(c, "502 Bad Gateway", [], Data()) }
         // Xong việc, lỗi hay trình phát ngắt thì đều không tải nữa.
-        defer { load.cancel() }
-        guard let http = try? await load.head() else { return reply(c, "502 Bad Gateway", [], Data()) }
+        defer { bytes.task.cancel() }
+        guard let http = res as? HTTPURLResponse else { return reply(c, "502 Bad Gateway", [], Data()) }
         guard (200..<300).contains(http.statusCode) else { return reply(c, "\(http.statusCode) Error", [], Data()) }
         // Máy chủ lờ Range đi thì trả cả file từ đầu: tự bỏ phần thừa.
         let start = span?.0 ?? 0
         let got = http.statusCode == 206 ? Self.contentRange(http) : nil
         let extra = start - (http.statusCode == 206 ? got?.0 ?? start : 0)
         guard extra >= 0 else { return reply(c, "502 Bad Gateway", [], Data()) }
-        let body = Body(load)
+        let body = Body(bytes)
         do {
             try await body.skip(extra)
             if let jump, let info {
