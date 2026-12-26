@@ -3,6 +3,11 @@ name: Build iOS
 # Không tự chạy khi đẩy mã: bấm chạy tay, hoặc "Phát hành" sẽ gọi khi cần.
 on:
   workflow_dispatch:
+    inputs:
+      test:
+        description: Chạy thử trên máy ảo iPhone
+        type: boolean
+        default: false
   workflow_call:
 
 permissions:
@@ -47,3 +52,22 @@ jobs:
           name: EmbedList-iOS
           path: out/EmbedList.ipa
           if-no-files-found: error
+
+  test:
+    if: inputs.test
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chuẩn bị
+        run: |
+          brew install --quiet ffmpeg xcodegen
+          bash tests/smoke/media.sh
+          sh ios/prepare.sh
+          cd ios && xcodegen generate
+      - name: Build bản chạy thử
+        run: |
+          xcodebuild -quiet -project ios/EmbedList.xcodeproj -scheme EmbedList -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Chạy thử
+        run: bash tests/smoke/ios.sh

@@ -11,6 +11,7 @@ adb shell am start -W -n $P/vn.embedlist.MainActivity --es ui $KIND --es smoke s
 shot() {
   adb exec-out screencap -p > s.png && convert s.png -resize 480x480 -quality 45 s.jpg && { echo "ẢNH $1"; base64 -w0 s.jpg; echo; }
 }
+# Chỉ tính lúc chính app sập: uiautomator của máy ảo đôi khi cũng tự sập.
 seen=0
 for i in $(seq 420); do
   sleep 1
@@ -24,7 +25,7 @@ for i in $(seq 420); do
     esac
   fi
   grep -q '^SMOKE XONG' log.txt && break
-  grep -q 'FATAL EXCEPTION' log.txt && { sleep 2; break; }
+  grep -q "^Process: $P" log.txt && { sleep 2; break; }
 done
 if [ $KIND = phone ]; then adb shell input keyevent KEYCODE_HOME; sleep 3; shot "thu nhỏ"; fi
 # Nút Back ở màn hình chính phải hỏi trước khi đóng.
@@ -50,5 +51,5 @@ check "mở lại sau khi đóng" alive
 shot "mở lại"
 echo "===== KẾT QUẢ"; sed 's/ (https:.*//' log.txt | tail -80
 grep -aE '^POST' server.log | head -5
-grep -q 'FATAL EXCEPTION' log.txt && exit 1
+grep -q "^Process: $P" log.txt && exit 1
 grep -q '^SMOKE XONG' log.txt && ! grep -q '^SMOKE HỎNG' log.txt

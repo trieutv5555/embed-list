@@ -105,7 +105,8 @@ final class LocalFiles: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { return }
-        let name = url.lastPathComponent
+        // Giữ cả thư mục con (app/list.js), nhưng không cho ra ngoài thư mục giao diện.
+        let name = url.pathComponents.filter { $0 != "/" && $0 != ".." }.joined(separator: "/")
         let types = ["html": "text/html", "js": "text/javascript", "css": "text/css"]
         guard let type = types[url.pathExtension], let data = try? Data(contentsOf: root.appendingPathComponent(name)),
               let res = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type + "; charset=utf-8", "Content-Length": String(data.count)])
