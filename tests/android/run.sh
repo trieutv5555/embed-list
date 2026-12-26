@@ -56,7 +56,7 @@ OLD=$(stamp)
 [ $KIND = phone ] && sleep 8
 adb shell appops set $P REQUEST_INSTALL_PACKAGES allow
 adb shell am force-stop $P; sleep 1
-adb shell am start -n $ACT --es update "http://127.0.0.1:8790/hls/app.apk $SIZE $SUM" >/dev/null
+adb shell am start -n $ACT --es update "http://127.0.0.1:8790/hls/app.apk,$SIZE,$SUM" >/dev/null
 tap() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml | tr '>' '\n' | grep -iE 'text="(Update|Install|Cập nhật|Cài đặt)"' | grep -i 'button' | tail -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk 'NF==4{print int(($1+$3)/2), int(($2+$4)/2)}'; }
 for i in $(seq 25); do sleep 2; xy=$(tap); [ -n "$xy" ] && break; done
 shot "hỏi cài bản mới"

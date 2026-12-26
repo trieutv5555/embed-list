@@ -25,7 +25,9 @@ const PORTABLE: &str = r#"
 $ErrorActionPreference = 'Stop'
 $new = Join-Path $env:EL_TMP 'moi'
 try {
-  Expand-Archive -LiteralPath $env:EL_ZIP -DestinationPath $new -Force
+  if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force }
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($env:EL_ZIP, $new)
   if (-not (Test-Path -LiteralPath (Join-Path $new 'embed-list.exe'))) { throw 'thieu file' }
   Wait-Process -Id $env:EL_PID -Timeout 30 -ErrorAction SilentlyContinue
   foreach ($i in 1..10) {
@@ -53,6 +55,8 @@ pub fn install(file: &[u8], dir: &Path, temp: &Path) -> std::io::Result<()> {
         std::fs::write(&zip, file)?;
         let mut c = std::process::Command::new("powershell.exe");
         c.args(["-NoProfile", "-NonInteractive", "-Command", PORTABLE]);
+        // App mở từ PowerShell 7 thì biến này trỏ sang thư viện của nó, PowerShell có sẵn trong Windows dùng không được.
+        c.env_remove("PSModulePath");
         c.env("EL_ZIP", zip).env("EL_TMP", &tmp).env("EL_DIR", dir).env("EL_PID", std::process::id().to_string());
         c
     };

@@ -6,8 +6,8 @@
   // Mục Cài đặt, mã QR và tìm trong phim đã tải.
   settings.sources = [{ id: 1, name: "Kho", list: B + "/kho", detail: "", search: "", item: "", referer: "", user_agent: "" }]; settings.source = 1; listSources(); settings.tab = "api"; showTab(); browse();
   for (let i = 0; i < 50 && movies().length < 5; i++) await w(200);
-  const all = movies().length; $("search").value = "kho 1"; $("search").dispatchEvent(new Event("input")); await w(600);
-  say((all > 5 && movies().length > 0 && movies().length < all ? "ĐƯỢC" : "HỎNG") + ` tìm trong phim đã tải: ${movies().length}/${all}, ${$("statusText").textContent}`);
+  $("search").value = "kho 1"; $("search").dispatchEvent(new Event("input")); await w(600);
+  say((feed.list.length > 5 && movies().length > 0 && movies().length < feed.list.length ? "ĐƯỢC" : "HỎNG") + ` tìm trong phim đã tải: ${movies().length}/${feed.list.length}, ${$("statusText").textContent}`);
   resetSearch(); $("settings").click(); await w(300); $("srcQr").click(); await w(1500);
   let back = null; try { const px = $("qrCode").getContext("2d").getImageData(0, 0, $("qrCode").width, $("qrCode").height); back = Share.collector().add(jsQR(px.data, px.width, px.height).data).sources; } catch (e) { say("lỗi " + e); }
   say((back && back[0].list === B + "/kho" ? "ĐƯỢC" : "HỎNG") + " tạo mã QR rồi đọc lại"); say("CHỤP mã QR"); await w(6000);

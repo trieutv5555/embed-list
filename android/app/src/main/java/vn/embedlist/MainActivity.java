@@ -162,7 +162,7 @@ public final class MainActivity extends Activity {
         embed = new EmbedBox(this, tv);
         String up = debug ? getIntent().getStringExtra("update") : null;
         if (up != null) {
-            String[] u = up.split(" ");
+            String[] u = up.split(",");
             io.execute(() -> { try { updater.install(u[0], Long.parseLong(u[1]), u[2], true); } catch (Exception e) { Log.i("EmbedList", "SMOKE HỎNG cập nhật: " + e); } });
         }
         root.addView(player.view, new FrameLayout.LayoutParams(-1, -1));
