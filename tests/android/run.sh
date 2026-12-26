@@ -1,12 +1,14 @@
 #!/bin/bash
 # Chạy trong máy ảo Android. Dùng: run.sh phone|tv ĐƯỜNG_DẪN_APK
 KIND=$1 APK=$2 P=vn.embedlist.app.debug
+# Máy ảo đôi khi kẹt hẳn một lệnh: báo hỏng còn hơn chờ hết giờ.
+adb() { if [ "$1" = logcat ]; then command adb "$@"; else timeout -k 5 90 adb "$@"; local r=$?; [ $r = 124 ] && echo "adb quá 90 giây: $*" >&2; return $r; fi; }
 python3 tests/smoke/server.py media > server.log 2>&1 &
 adb reverse tcp:8790 tcp:8790
 adb install -r -g "$APK" || exit 1 # -g cho sẵn quyền camera
 adb shell settings put global window_animation_scale 0
 adb logcat -c; : > log.txt
-adb logcat -v raw EmbedList:V AndroidRuntime:E '*:S' >> log.txt &
+adb logcat -v raw EmbedList:V AndroidRuntime:E ActivityManager:E '*:S' >> log.txt &
 adb shell am start -W -n $P/vn.embedlist.MainActivity --es ui $KIND --es smoke smoke-$KIND.js
 shot() {
   adb exec-out screencap -p > s.png && convert s.png -resize 480x480 -quality 45 s.jpg && { echo "ẢNH $1"; base64 -w0 s.jpg; echo; }
@@ -27,6 +29,7 @@ for i in $(seq 420); do
   grep -q '^SMOKE XONG' log.txt && break
   grep -q "^Process: $P" log.txt && { sleep 2; break; }
 done
+echo "===== Phần trong app, sau $SECONDS giây"; grep "^SMOKE" log.txt | sed 's/ (https:.*//'
 if [ $KIND = phone ]; then adb shell input keyevent KEYCODE_HOME; sleep 3; shot "thu nhỏ"; fi
 # Nút Back ở màn hình chính phải hỏi trước khi đóng.
 ACT=$P/vn.embedlist.MainActivity
@@ -65,4 +68,5 @@ check "tự cập nhật: tải, hỏi, cài đè" '[ -n "$xy" ] && [ "$(stamp)"
 echo "===== KẾT QUẢ"; sed 's/ (https:.*//' log.txt | tail -80
 grep -aE '^POST' server.log | head -5
 grep -q "^Process: $P" log.txt && exit 1
+grep -q "^ANR in $P" log.txt && exit 1
 grep -q '^SMOKE XONG' log.txt && ! grep -q '^SMOKE HỎNG' log.txt
