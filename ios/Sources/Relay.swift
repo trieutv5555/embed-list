@@ -9,6 +9,7 @@ final class Relay: @unchecked Sendable {
     private let headers: [String: String]
     private let cookies: [HTTPCookie]
     private let token = UUID().uuidString
+    private let loader = Loader()
     private let lock = NSLock()
     private var links: [Link] = []
     private var index: [Link: Int] = [:]
@@ -154,7 +155,13 @@ final class Relay: @unchecked Sendable {
         return u
     }
 
-    func stop() { listener.cancel() }
+    /// Tắt trạm và huỷ mọi thứ đang tải.
+    func stop() {
+        listener.cancel()
+        loader.close()
+    }
+
+    deinit { stop() }
 
     private func path(_ url: URL, _ part: Part?, _ ext: String) -> String {
         let link = Link(url: url, part: part)
@@ -185,12 +192,94 @@ final class Relay: @unchecked Sendable {
             let all = got + (data ?? Data())
             if all.range(of: Data("\r\n\r\n".utf8)) != nil {
                 let text = String(decoding: all, as: UTF8.self)
-                Task { await self.serve(c, text) }
+                let work = Task { await self.serve(c, text) }
+                Self.watch(c, work)
             } else if ended || all.count > 16384 {
                 c.cancel()
             } else {
                 self.receive(c, all)
             }
+        }
+    }
+
+    /// Trình phát ngắt kết nối thì ngừng phục vụ, lượt tải từ máy chủ gốc cũng huỷ theo.
+    private static func watch(_ c: NWConnection, _ work: Task<Void, Never>) {
+        c.receive(minimumIncompleteLength: 1, maximumLength: 4096) { _, _, ended, error in
+            if ended || error != nil {
+                work.cancel()
+                c.cancel()
+            } else {
+                watch(c, work)
+            }
+        }
+    }
+
+    /// Gửi một khúc rồi chờ trình phát nhận, để không đọc trước quá nhiều. false khi trình phát đã ngắt.
+    private static func send(_ c: NWConnection, _ d: Data) async -> Bool {
+        await withCheckedContinuation { done in
+            c.send(content: d, completion: .contentProcessed { done.resume(returning: $0 == nil) })
+        }
+    }
+
+    /// Nội dung đang tải: `buf` là phần đã đọc mà chưa dùng.
+    private final class Body {
+        let from: Download
+        var buf = Data()
+        init(_ from: Download) { self.from = from }
+
+        /// Đọc thêm một khúc vào `buf`, false khi hết.
+        func more() async throws -> Bool {
+            guard let d = try await from.next() else { return false }
+            if buf.isEmpty { buf = d } else { buf.append(d) }
+            return true
+        }
+        func skip(_ n: Int) async throws {
+            var n = n
+            while n > buf.count {
+                n -= buf.count
+                buf = Data()
+                guard try await more() else { throw URLError(.networkConnectionLost) }
+            }
+            buf = buf.dropFirst(n)
+        }
+        /// Đọc phần đầu, đủ để biết đây là gì.
+        func head() async throws {
+            while buf.count < 1024 || (buf.count < 256 << 10 && isImage([UInt8](buf.prefix(8))) && fakeImage([UInt8](buf)) == nil) {
+                guard try await more() else { return }
+            }
+        }
+        /// Đọc tới hết hoặc tới khi đủ `max` byte. true nếu đã hết.
+        func fill(_ max: Int) async throws -> Bool {
+            while buf.count <= max { guard try await more() else { return true } }
+            return false
+        }
+        /// Gửi tiếp đúng `left` byte, nil là tới hết.
+        func send(_ c: NWConnection, _ left: Int?) async throws {
+            var left = left ?? Int.max
+            while left > 0 {
+                if buf.isEmpty {
+                    guard try await more() else {
+                        if left > Int.max / 2 { break } // Không biết trước độ dài: hết là xong.
+                        throw URLError(.networkConnectionLost)
+                    }
+                }
+                let d = buf.prefix(left)
+                buf = buf.dropFirst(d.count)
+                left -= d.count
+                guard await Relay.send(c, d) else { throw CancellationError() }
+            }
+        }
+    }
+
+    /// Gửi phần đầu rồi truyền dần nội dung. Hỏng giữa chừng thì cắt ngang, để trình phát biết là thiếu mà xin lại.
+    private func stream(_ c: NWConnection, _ status: String, _ headers: [String], _ body: Body, _ left: Int?) async {
+        let h = (["HTTP/1.1 " + status] + headers + (left.map { ["Content-Length: \($0)"] } ?? []) + ["Connection: close"]).joined(separator: "\r\n") + "\r\n\r\n"
+        do {
+            guard await Self.send(c, Data(h.utf8)) else { throw CancellationError() }
+            try await body.send(c, left)
+            c.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() })
+        } catch {
+            c.forceCancel()
         }
     }
 
@@ -230,10 +319,18 @@ final class Relay: @unchecked Sendable {
         return (n, at)
     }
 
-    /// Vị trí đầu trong `Content-Range: bytes 5-9/100`.
-    private static func contentStart(_ res: HTTPURLResponse) -> Int? {
-        guard let v = res.value(forHTTPHeaderField: "Content-Range"), v.hasPrefix("bytes ") else { return nil }
-        return v.dropFirst(6).split(separator: "-").first.flatMap { number($0) }
+    /// Đọc `Content-Range: bytes 5-9/100` thành (5, 9).
+    private static func contentRange(_ res: HTTPURLResponse) -> (Int, Int)? {
+        guard let v = res.value(forHTTPHeaderField: "Content-Range"), v.hasPrefix("bytes "),
+              let p = v.dropFirst(6).split(separator: "/").first?.split(separator: "-"), p.count == 2,
+              let a = number(p[0]), let b = number(p[1]), b >= a, b < Int.max else { return nil }
+        return (a, b)
+    }
+
+    /// Độ dài máy chủ báo. Nội dung nén được giải ra dài hơn con số đó nên coi như không biết.
+    private static func length(_ res: HTTPURLResponse) -> Int? {
+        let packed = res.value(forHTTPHeaderField: "Content-Encoding").map { !$0.isEmpty && $0.lowercased() != "identity" } ?? false
+        return packed || res.expectedContentLength < 0 ? nil : Int(res.expectedContentLength)
     }
 
     private func serve(_ c: NWConnection, _ request: String) async {
@@ -257,34 +354,50 @@ final class Relay: @unchecked Sendable {
         }
         var ask = Self.request(link.url, headers, cookies)
         if let span { ask.setValue("bytes=\(span.0)-\(span.1)", forHTTPHeaderField: "Range") }
-        guard let (data, res) = try? await URLSession.shared.data(for: ask), let http = res as? HTTPURLResponse
-        else { return reply(c, "502 Bad Gateway", [], Data()) }
+        guard let load = loader.start(ask) else { return c.cancel() }
+        // Xong việc, lỗi hay trình phát ngắt thì đều không tải nữa.
+        defer { load.cancel() }
+        guard let http = try? await load.head() else { return reply(c, "502 Bad Gateway", [], Data()) }
         guard (200..<300).contains(http.statusCode) else { return reply(c, "\(http.statusCode) Error", [], Data()) }
         // Máy chủ lờ Range đi thì trả cả file từ đầu: tự bỏ phần thừa.
         let start = span?.0 ?? 0
-        let extra = start - (http.statusCode == 206 ? Self.contentStart(http) ?? start : 0)
-        guard extra >= 0, extra <= data.count else { return reply(c, "502 Bad Gateway", [], Data()) }
-        var body = data.dropFirst(extra)
-
-        if let jump, let info {
-            body = body.prefix(jump.1 - jump.0 + 1)
-            guard body.count == jump.1 - jump.0 + 1 else { return reply(c, "502 Bad Gateway", [], Data()) }
-            return reply(c, "206 Partial Content", ["Content-Type: " + info.type, "Content-Range: bytes \(jump.0)-\(jump.1)/\(info.len)"], Data(body))
-        }
-        if link.part == nil, Self.isHLS([UInt8](body.prefix(64))) {
-            let text = rewrite(String(decoding: body, as: UTF8.self), http.url ?? link.url)
-            return reply(c, "200 OK", ["Content-Type: application/vnd.apple.mpegurl"], Data(text.utf8))
-        }
-        if let part = link.part { body = body.prefix(part.size) }
-        let skip = Self.fakeImage([UInt8](body.prefix((256 << 10) + 377))) ?? 0
-        body = body.dropFirst(skip)
-        let type = skip > 0 ? "video/mp2t" : http.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
-        learn(n, Info(skip: skip, len: body.count, type: type))
-        switch Self.within(want, body.count) {
-        case .outside: outside(c, body.count)
-        case .all: reply(c, "200 OK", ["Content-Type: " + type, "Accept-Ranges: bytes"], Data(body))
-        case .part(let from, let to):
-            reply(c, "206 Partial Content", ["Content-Type: " + type, "Content-Range: bytes \(from)-\(to)/\(body.count)"], Data(body.dropFirst(from).prefix(to - from + 1)))
+        let got = http.statusCode == 206 ? Self.contentRange(http) : nil
+        let extra = start - (http.statusCode == 206 ? got?.0 ?? start : 0)
+        guard extra >= 0 else { return reply(c, "502 Bad Gateway", [], Data()) }
+        let body = Body(load)
+        do {
+            try await body.skip(extra)
+            if let jump, let info {
+                return await stream(c, "206 Partial Content", ["Content-Type: " + info.type, "Content-Range: bytes \(jump.0)-\(jump.1)/\(info.len)"], body, jump.1 - jump.0 + 1)
+            }
+            try await body.head()
+            if link.part == nil, Self.isHLS([UInt8](body.buf.prefix(64))) {
+                guard try await body.fill(20 << 20) else { return reply(c, "502 Bad Gateway", [], Data()) }
+                let text = rewrite(String(decoding: body.buf, as: UTF8.self), http.url ?? link.url)
+                return reply(c, "200 OK", ["Content-Type: application/vnd.apple.mpegurl"], Data(text.utf8))
+            }
+            let skip = Self.fakeImage([UInt8](body.buf.prefix((256 << 10) + 377))) ?? 0
+            let type = skip > 0 ? "video/mp2t" : http.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
+            let max = (link.part?.size).map { Swift.max(0, $0 - skip) }
+            try await body.skip(skip)
+            // Phần xem được dài bao nhiêu, nếu máy chủ có cho biết.
+            var len = (got.map { $0.1 - $0.0 + 1 } ?? (http.statusCode == 206 ? nil : Self.length(http))).map { Swift.max(0, $0 - extra - skip) }
+            if len == nil, Self.within(want, Int.max) != .all, try await body.fill(8 << 20) {
+                // Không biết độ dài mà trình phát xin một khúc: đoạn ngắn thì đọc hết cho biết, dài quá thì gửi tất cả.
+                len = body.buf.count
+            }
+            if let l = len { len = min(l, max ?? l) }
+            guard let len else { return await stream(c, "200 OK", ["Content-Type: " + type], body, max) }
+            learn(n, Info(skip: skip, len: len, type: type))
+            switch Self.within(want, len) {
+            case .outside: outside(c, len)
+            case .all: await stream(c, "200 OK", ["Content-Type: " + type, "Accept-Ranges: bytes"], body, len)
+            case .part(let from, let to):
+                try await body.skip(from)
+                await stream(c, "206 Partial Content", ["Content-Type: " + type, "Content-Range: bytes \(from)-\(to)/\(len)"], body, to - from + 1)
+            }
+        } catch {
+            reply(c, "502 Bad Gateway", [], Data())
         }
     }
 

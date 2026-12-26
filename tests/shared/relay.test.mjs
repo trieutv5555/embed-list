@@ -47,7 +47,7 @@ async function big(q, r, range, line) {
   for (let i = from; i <= to && !line.closed; ) {
     const d = i < bmp.length ? bmp.subarray(i, to + 1) : bigAt(i - bmp.length, Math.min(65536, to + 1 - i));
     i += d.length; line.sent += d.length;
-    if (!r.write(d)) await new Promise((ok) => { r.once("drain", ok); r.once("close", ok); });
+    if (!r.write(d)) await new Promise((ok) => { const go = () => { r.off("drain", go); r.off("close", go); ok(); }; r.on("drain", go); r.on("close", go); });
   }
   if (!line.closed) r.end();
 }
@@ -111,6 +111,7 @@ async function one(url, w, range) {
   check(r.h["content-type"] === (w.fake ? "video/mp2t" : "image/bmp") || r.code === 416, name, `Content-Type ${r.h["content-type"]}`);
 }
 
+const relayEnv = () => ({ ...process.env, RELAY_URL: `http://127.0.0.1:${origin.address().port}/list.vl`, RELAY_REFERER: "https://goc.test/" });
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), MB = (x) => (x / 1048576).toFixed(0) + " MB";
 const until = async (f, ms) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (f()) return true; return false; };
 /** RAM trạm đang giữ. Windows không có ps nên bỏ qua phần này. */
@@ -145,13 +146,18 @@ async function heavy(url, hang) {
     log.length = 0; const q = http.get(hang, { agent: false }); q.on("error", () => {}); await until(() => log.length, 3000); q.destroy();
     check(log.length === 1 && await until(() => log[0].closed, 4000), "ngắt lúc máy chủ chưa trả lời thì cũng huỷ");
   }
+  if (process.env.RELAY_CANCEL_EARLY) {
+    const t = Date.now(), p = spawn(cmd, ["stop"], { stdio: ["ignore", "pipe", "inherit"], env: relayEnv() }); let out = ""; p.stdout.on("data", (x) => { out += x; });
+    const code = await new Promise((ok) => { p.on("exit", (c, sig) => ok(sig ?? c)); setTimeout(() => p.kill(), 60000).unref(); });
+    check(code === 0 && /STOP xong/.test(out), "tắt trạm giữa lúc đang phục vụ", `thoát ${code}`); check(Date.now() - t < 40000, "tắt trạm không bị treo", `${Date.now() - t} ms`);
+  }
   // Sau tất cả, trạm vẫn phục vụ bình thường.
   const r = await get(url, "bytes=188000000-188000375"); check(r.code === 206 && r.body.length === 376 && r.h["content-range"] === `bytes 188000000-188000375/${BIG}`, "xin khúc nhỏ của file lớn", `${r.code} ${r.h["content-range"]}`);
 }
 
 await new Promise((ok) => origin.listen(0, "127.0.0.1", ok));
 const [cmd, ...args] = process.argv.slice(2);
-const relay = spawn(cmd, args, { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, RELAY_URL: `http://127.0.0.1:${origin.address().port}/list.vl`, RELAY_REFERER: "https://goc.test/" } });
+const relay = spawn(cmd, args, { stdio: ["ignore", "pipe", "inherit"], env: relayEnv() });
 const root = await new Promise((ok, no) => {
   let t = ""; relay.stdout.on("data", (x) => { t += x; const m = /RELAY (http\S+)/.exec(t); if (m) ok(m[1]); });
   relay.on("exit", (code) => no(new Error("Trạm tắt sớm, mã " + code + "\n" + t))); relay.on("error", no);

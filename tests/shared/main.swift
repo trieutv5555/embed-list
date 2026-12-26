@@ -44,6 +44,21 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "cases" {
     try runCases(CommandLine.arguments[2])
     exit(0)
 }
+if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "stop" {
+    // Tắt trạm ngay giữa lúc nhiều yêu cầu đang tới: không được sập, yêu cầu phải kết thúc chứ không treo.
+    let e = ProcessInfo.processInfo.environment
+    for i in 0..<40 {
+        let r = try Relay(["Referer": e["RELAY_REFERER"] ?? ""], [])
+        let u = try await r.start(URL(string: e["RELAY_URL"]!)!)
+        await withTaskGroup(of: Void.self) { g in
+            for _ in 0..<8 { g.addTask { _ = try? await URLSession.shared.data(for: URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)) } }
+            try? await Task.sleep(nanoseconds: UInt64(i) * 300_000)
+            r.stop()
+        }
+    }
+    print("STOP xong")
+    exit(0)
+}
 let env = ProcessInfo.processInfo.environment
 let relay = try Relay(["Referer": env["RELAY_REFERER"] ?? ""], [])
 let url = try await relay.start(URL(string: env["RELAY_URL"]!)!)
