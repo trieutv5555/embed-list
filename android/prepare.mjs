@@ -19,6 +19,7 @@ for (const d of ["ui", "tv"]) {
   put(`${d}/polyfill.js`, "webos/app/polyfill.js"); put(`${d}/api.js`, "ui/api.js"); put(`${d}/site.js`, "ui/site.js"); put(`${d}/core.js`, "ios/web-src/core.js"); put(`${d}/bridge.js`, "android/web/bridge.js");
 }
 // Điện thoại: giao diện chung với Windows, iOS.
+for (const f of fs.readdirSync(path.join(root, "ui/app"))) put(`ui/app/${f}`, `ui/app/${f}`);
 put("ui/app.js", "ui/app.js"); put("ui/ios.js", "ios/web-src/ios.js"); put("ui/phone.js", "android/web/phone.js");
 write("ui/style.css", read("ui/style.css")); write("ui/ios.css", read("ios/web-src/ios.css"));
 const tag = (n) => `<script src="${n}.js"></script>\n`;

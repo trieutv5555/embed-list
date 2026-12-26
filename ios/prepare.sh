@@ -3,4 +3,4 @@
 set -e
 cd "$(dirname "$0")"
 rm -rf web && mkdir web
-cp ../ui/* ../src-tauri/src/autoplay.js web-src/* web/
+cp -R ../ui/* ../src-tauri/src/autoplay.js web-src/* web/

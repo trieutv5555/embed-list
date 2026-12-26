@@ -1,5 +1,5 @@
 "use strict";
-// Thay cho phần Rust: nhận đúng các lệnh và sự kiện mà ui/app.js đang dùng, chuyển sang Swift.
+// Thay cho phần Rust: nhận đúng các lệnh và sự kiện mà ui/app đang dùng, chuyển sang Swift.
 (() => {
   const listeners = {};
   const emit = (name, payload) => (listeners[name] || []).forEach((f) => f({ payload }));
