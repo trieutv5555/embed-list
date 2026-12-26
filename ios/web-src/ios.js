@@ -19,7 +19,7 @@
   }
 
   // Trạng thái của lần phát hiện tại.
-  let cur = null, sniff = null;
+  let cur = null;
   function sendTracks() {
     const c = cur;
     if (!c) return;
@@ -69,12 +69,10 @@
       for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
       return b.buffer;
     },
-    embed_open: async (a) => {
-      sniff = { id: a.id, col: Core.collector() };
-      await native("embed_open", { ...a, bounds: box(a.bounds), ads: a.blockAds ? Core.ADS : [] });
-    },
+    peek: (a) => native("peek", a),
+    embed_open: (a) => native("embed_open", { ...a, bounds: box(a.bounds) }),
     embed_place: ({ bounds }) => native("embed_place", { bounds: box(bounds) }),
-    embed_close: async ({ id }) => { if (sniff && sniff.id <= id) sniff = null; await native("embed_close"); },
+    embed_close: () => native("embed_close"),
     mpv_play: async ({ id, stream, start }) => {
       cur = { id, stream, levels: [], subs: [], vid: 100, sid: 0 };
       const headers = {};
@@ -97,14 +95,7 @@
 
   // Swift gọi hàm này khi có sự kiện.
   window.__native = (name, p) => {
-    if (name === "request") {
-      const s = sniff;
-      if (!s || p.id !== s.id) return;
-      if (Core.isSubtitle(p.url)) return emit("sub-found", { id: s.id, url: p.url });
-      const wait = s.col.add({ url: p.url, referer: p.referer || "", origin: p.origin || "", user_agent: p.ua || "" }, p.type || "", p.status || 0);
-      if (wait) setTimeout(() => { const stream = s.col.take(wait > 1000); if (stream) emit("stream-found", { id: s.id, stream }); }, wait);
-      return;
-    }
+    if (name === "request") return emit("request", { ...p, user_agent: p.ua || "" });
     if (name === "levels") {
       if (cur?.id !== p.id) return;
       const seen = new Map();

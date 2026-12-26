@@ -73,30 +73,10 @@ const Core = (() => {
     return s;
   }
 
-  // ---------- Bắt luồng ----------
-  const ADS = ["doubleclick.net", "googlesyndication.com", "googleadservices.com", "googletagservices.com", "popads.net", "popcash.net",
-    "propellerads.com", "propellerclick.com", "exoclick.com", "exosrv.com", "exdynsrv.com", "juicyads.com", "adsterra.com", "adsterratech.com",
-    "onclickads.net", "onclickalgo.com", "hilltopads.net", "trafficjunky.net", "taboola.com", "outbrain.com", "mgid.com", "clickadu.com",
-    "monetag.com", "adnxs.com", "amazon-adsystem.com"];
-  const toUrl = (u) => { try { return new URL(u); } catch { return null; } };
+  // ---------- Phụ đề trong mã trang ----------
+  // Phần nhận dạng và chọn link phát nằm ở ui/finder.js, dùng chung mọi bản.
   const web = (u) => u && /^https?:$/.test(u.protocol);
-  const isAd = (url) => { const h = toUrl(url)?.hostname; return !!h && ADS.some((a) => h === a || h.endsWith("." + a)); };
-  function classify(url, type = "") {
-    const u = toUrl(url);
-    if (!web(u) || isAd(url) || u.hostname.endsWith("googlevideo.com")) return null;
-    const p = u.pathname.toLowerCase(), ct = type.toLowerCase();
-    if (/mpegurl|dash\+xml/.test(ct) || p.includes(".m3u8") || p.endsWith(".mpd") || p.endsWith(".vl")) return "manifest";
-    const ext = p.split("/").pop().match(/\.([^.]*)$/)?.[1] ?? "";
-    if (/^(ts|m4s|aac|m4a|vtt|key|jpg|png|gif)$/.test(ext) || /\/seg|\/frag|init\.mp4/.test(p)) return null;
-    return /^(mp4|mkv|webm|flv)$/.test(ext) || /^video\/(mp4|webm|x-matroska)$/.test(ct.split(";")[0]) ? "file" : null;
-  }
   const subPath = (p) => /\.(vtt|srt|ass)$/i.test(p) && !/thumb|sprite|storyboard|preview/i.test(p);
-  function isSubtitle(url) {
-    const u = toUrl(url);
-    if (!web(u) || !subPath(u.pathname)) return false;
-    const stem = u.pathname.toLowerCase().split("/").pop().replace(/\.[^.]*$/, "");
-    return !u.pathname.toLowerCase().includes("/seg") && !stem.includes("seg") && !/\d{3}$/.test(stem);
-  }
   function subtitlesIn(html, base) {
     html = html.replaceAll("\\/", "/").replaceAll("\\u002F", "/").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
     const out = new Set();
@@ -105,29 +85,6 @@ const Core = (() => {
     }
     return [...out].slice(0, 30);
   }
-  function collector() {
-    const found = new Map();
-    let done = false;
-    return {
-      /** Trả về số ms nên chờ trước khi chốt, null nếu không liên quan. */
-      add(s, type, status) {
-        if (done) return null;
-        if (status && (status < 200 || status >= 300)) { found.delete(s.url); return null; }
-        const kind = classify(s.url, type);
-        if (!kind) return null;
-        if (!found.has(s.url) || status) found.set(s.url, { kind, s, ok: !!status });
-        return kind === "manifest" ? 700 : 2500;
-      },
-      take(allowFile) {
-        if (done) return null;
-        const all = [...found.values()], pick = (k) => all.find((x) => x.kind === k && x.ok) ?? all.find((x) => x.kind === k);
-        const r = pick("manifest") ?? (allowFile ? pick("file") : undefined);
-        done = !!r;
-        return r?.s ?? null;
-      },
-    };
-  }
-
   // ---------- Phụ đề ----------
   function seconds(t) { return t.replace(",", ".").split(":").reduce((a, x) => a * 60 + parseFloat(x), 0); }
   /** VTT, SRT và ASS thành [[bắt đầu, kết thúc, chữ]]. */
@@ -149,6 +106,6 @@ const Core = (() => {
     }
     return out.filter((c) => c[2] && c[1] > c[0]).sort((a, b) => a[0] - b[0]);
   }
-  return { parse, toM3u, ADS, isAd, classify, isSubtitle, subtitlesIn, collector, cues };
+  return { parse, toM3u, subtitlesIn, cues };
 })();
 if (typeof window !== "undefined") window.Core = Core;

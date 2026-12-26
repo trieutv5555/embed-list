@@ -28,27 +28,27 @@ function notice(t) {
 function start(item, resume = 0, retried = false, queue = play?.queue ?? [], skipStream = false) {
   const same = play?.item.id === item.id ? play : null;
   track(play);
-  clearTimeout(play?.timer);
-  play = { id: ++playId, item, queue, skipStream, viaStream: false, subs: new Map(), stage: "sniff", opened: false, revealed: false, loaded: false, resume,
+  clearTimeout(play?.timer); clearTimeout(play?.lead); play?.finder?.stop();
+  play = { id: ++playId, item, queue, skipStream, viaStream: false, skip: new Set(), tries: 0, subs: new Map(), stage: "sniff", opened: false, revealed: false, loaded: false, resume,
     time: 0, duration: 0, retriedAt: retried ? Date.now() : same?.retriedAt ?? 0 };
   notice(""); $("toWeb").hidden = false; bar(true); draw(); nav();
   if (item.mode === "web") return openWeb();
-  if (!isDirect(item.url) && !item.page) findSubs(play);
   for (const u of item.subs ?? []) addSub(play, u);
   // Link lấy từ trang web thường có hạn: quá 10 phút thì GET lại trang để lấy link mới.
   const odd = !item.page && isOdd(item.url);
-  if ((item.page || odd) && !(item.stream && !skipStream && Date.now() - item.got < 600000)) return readPage(play, skipStream && !retried && item.stream);
+  if ((item.page || odd) && !(item.stream && !skipStream && Date.now() - item.got < 600000)) return find(play, skipStream && !retried && item.stream || "");
   if (item.stream && !skipStream && (odd || item.stream !== item.url)) {
     // API đã cho sẵn link m3u8: phát thẳng, khỏi mở trang embed.
     play.viaStream = true;
     invoke("embed_close", { id: playId }).catch(() => {});
+    findSubs(play);
     return playMpv({ url: item.stream, referer: item.referer || originOf(item.from || item.url) });
   }
   if (isDirect(item.url)) {
     invoke("embed_close", { id: playId }).catch(() => {});
     return playMpv({ url: item.url, referer: item.referer });
   }
-  sniff();
+  find(play);
 }
 
 // ---------- Phụ đề ----------
@@ -75,9 +75,19 @@ function sendSubs(p) {
     if (u === pick) p.subOn = true;
   }
 }
-listen("sub-found", ({ payload }) => { if (play?.id === payload.id) addSub(play, payload.url); });
 
-const findLink = (i) => Site.resolve(i.url, siteGet(i.referer, i.user_agent, i.url), { eps: false }).catch(() => null); // Trang chặn GET: để WebView thử.
+/** Tải thử vài KB đầu của một link, để bộ tìm link xem nội dung thật. */
+const peek = (url, h = {}) => invoke("peek", { url, referer: h.referer || "", origin: h.origin || "", cookie: h.cookie || "", userAgent: h.user_agent || browserUA });
+/** Bộ lọc link đọc từ mã trang: bỏ link hỏng, giả, ngắn dưới 3 phút. */
+const checker = (own, ua, all = false) => { const looks = new Map(); return (list, page) => {
+  const referer = own || originOf(page);
+  if (!looks.has(referer)) looks.set(referer, Finder.looker(peek, { referer, user_agent: ua }));
+  return Finder.check(list, looks.get(referer), { all });
+}; };
+const findLink = (i, skip) => {
+  const check = checker(i.referer, i.user_agent);
+  return Site.resolve(i.url, siteGet(i.referer, i.user_agent, i.url), { eps: false, check: (l, p) => check(skip ? l.filter((x) => !skip.has(x.url)) : l, p) }).catch(() => null); // Trang chặn GET: để WebView thử.
+};
 /** Lấy sẵn link của tập sau khi gần hết tập, để chuyển tập gần như không phải chờ. */
 const ahead = new Map();
 function lookAhead(p) {
@@ -95,40 +105,61 @@ function lookAhead(p) {
   ahead.set(i.url, job);
 }
 
-/** Tập phim của nguồn trang web: thử đọc link bằng GET, không được mới mở trang ngầm. `bad` là link vừa phát lỗi. */
-async function readPage(p, bad = "") {
+// Mã trang thường trả lời trong vài trăm ms. Quá lúc này thì mở thêm trang ngầm chạy song song, cách nào ra trước thì dùng.
+const PAGE_AFTER = { page: 1500, embed: 500 };
+/**
+ * Tìm link phát của một mục: đọc mã trang bằng GET và bắt request của trang ngầm, cùng đưa về một bộ chấm điểm.
+ * `bad`: link vừa phát lỗi. `readCode` = false khi link đọc từ mã trang đã không phát được.
+ */
+function find(p, bad = "", readCode = true) {
   const i = p.item;
-  message("Đang đọc trang " + host(i.url) + "…");
+  message((i.page ? "Đang đọc trang " : "Đang lấy luồng video từ ") + host(i.url) + "…");
+  p.finder?.stop();
+  if (bad) p.skip.add(bad);
+  let opened = false;
+  const alive = () => play === p && p.stage === "sniff" && p.finder === f && !f.over;
+  const f = p.finder = Finder.session({
+    page: i.url, peek, dig: Site.links, skip: p.skip, bodies: !!window.SNIFF_BODIES,
+    onSub: (u) => addSub(p, u),
+    onFound: (stream, c) => {
+      if (play !== p || p.stage !== "sniff" || p.finder !== f) return;
+      invoke("embed_close", { id: p.id }).catch(() => {});
+      p.viaPage = !!c.code;
+      if (c.code) Object.assign(i, { stream: c.url, from: c.code, got: Date.now() });
+      playMpv(stream);
+    },
+  });
   place();
   invoke("embed_close", { id: p.id }).catch(() => {}); invoke("mpv_stop", { id: p.id });
+  const openPage = () => {
+    if (opened || !alive()) return;
+    opened = true; clearTimeout(p.lead); clearTimeout(p.timer);
+    p.timer = setTimeout(() => {
+      if (!alive()) return;
+      p.revealed = true; f.touched();
+      notice((f.why() || "Chưa thấy luồng video.") + " Hãy bấm Play hoặc chọn máy chủ khác trong trang, app sẽ tự chuyển sang trình phát.");
+      place();
+    }, REVEAL_MS);
+    openEmbed(p, true);
+  };
+  if (!readCode) return openPage();
+  clearTimeout(p.lead);
+  p.lead = setTimeout(openPage, i.page || isOdd(i.url) ? PAGE_AFTER.page : PAGE_AFTER.embed);
   // Tập này có thể đang được lấy sẵn từ tập trước: chờ kết quả đó thay vì tải lại.
-  const r = await (!bad && ahead.get(i.url) || findLink(i));
-  if (play !== p) return;
-  const s = r?.streams.find((x) => x.url !== bad);
-  if (!s) return sniff();
-  for (const u of r.subs) addSub(p, u);
-  i.stream = s.url; i.from = r.page; i.got = Date.now();
-  p.viaPage = true;
-  playMpv({ url: s.url, referer: i.referer || originOf(r.page) });
+  (!bad && ahead.get(i.url) || findLink(i, p.skip)).then((r) => {
+    if (play !== p) return;
+    for (const u of r?.subs ?? []) addSub(p, u);
+    if (!alive()) return;
+    const s = r?.streams.find((x) => !p.skip.has(x.url));
+    if (!s) return openPage();
+    f.offer({ url: s.url, info: s.info ?? { kind: "hls" }, referer: i.referer || originOf(r.page), user_agent: i.user_agent }, r.page);
+  });
 }
-
-async function sniff() {
-  const p = play;
-  message("Đang lấy luồng video từ " + host(p.item.url) + "…");
-  place();
-  invoke("mpv_stop", { id: playId });
-  p.timer = setTimeout(() => {
-    if (play !== p || p.stage !== "sniff") return;
-    p.revealed = true;
-    notice("Chưa thấy luồng video. Hãy bấm Play trong trang, app sẽ tự chuyển sang trình phát.");
-    place();
-  }, REVEAL_MS);
-  await openEmbed(p, true);
-}
+const sniff = () => find(play, "", false);
 
 async function openEmbed(p, hidden) {
   try {
-    await invoke("embed_open", { id: p.id, url: p.item.url, referer: p.item.referer, userAgent: p.item.user_agent || "", bounds: box(), hidden, blockAds: settings.ads });
+    await invoke("embed_open", { id: p.id, url: p.item.url, referer: p.item.referer, userAgent: p.item.user_agent || "", bounds: box(), hidden, ads: settings.ads ? Finder.ADS : [] });
     if (play !== p) return;
     p.opened = true;
     place();
@@ -139,7 +170,7 @@ async function openEmbed(p, hidden) {
 
 async function openWeb(why = "") {
   const p = play; if (!p) return;
-  clearTimeout(p.timer);
+  clearTimeout(p.timer); clearTimeout(p.lead); p.finder?.stop();
   invoke("mpv_stop", { id: playId });
   bar(true);
   const had = p.stage === "sniff" && p.opened;
@@ -158,7 +189,7 @@ async function playMpv(stream) {
   const p = play;
   // Luồng bắt từ trang embed đã có sẵn User-Agent của trang; còn lại dùng của trình duyệt thay cho của mpv.
   stream = { ...stream, user_agent: stream.user_agent || p.item.user_agent || browserUA };
-  clearTimeout(p.timer);
+  clearTimeout(p.timer); clearTimeout(p.lead);
   Object.assign(p, { stage: "mpv", opened: false, stream, loaded: false });
   notice(""); message("Đang mở video…");
   $("seekLine").hidden = true;
@@ -181,7 +212,7 @@ async function playMpv(stream) {
 
 function fail(t) {
   track(play);
-  clearTimeout(play?.timer);
+  clearTimeout(play?.timer); clearTimeout(play?.lead); play?.finder?.stop();
   play = null; playId++;
   invoke("embed_close", { id: playId }).catch(() => {}); invoke("mpv_stop", { id: playId });
   $("bar").hidden = true; notice(""); message(t); place(); draw();
@@ -217,19 +248,22 @@ $("restart").onclick = () => { mpv("seek", 0, "absolute"); notice(""); };
 
 function stop() { fail("Chọn một mục trong danh sách để xem."); }
 
-listen("stream-found", ({ payload }) => {
-  if (!play || payload.id !== play.id || play.stage !== "sniff") return;
-  invoke("embed_close", { id: playId }).catch(() => {});
-  playMpv(payload.stream);
-});
+// Mọi request của trang ngầm, do phần máy báo về.
+listen("request", ({ payload }) => { if (play?.id === payload.id && play.stage === "sniff") play.finder?.request(payload); });
 listen("embed-error", ({ payload }) => {
   if (play?.id === payload.id) fail("Không mở được trang: " + payload.message);
 });
 
 /** Luồng lỗi: link có hạn thì lấy lại một lần, không được nữa thì dùng trang web. */
 function recover(p) {
-  // Link đọc được bằng GET không phát được: mở trang ngầm để trang tự tải luồng.
-  if (p.viaPage && !p.loaded) { p.viaPage = false; p.stage = "sniff"; bar(true); return sniff(); }
+  if (!p.loaded && p.stream && p.finder) {
+    // Trang có nhiều link: thử link đáng tin kế tiếp trước khi bỏ cuộc.
+    const other = ++p.tries < 3 && p.finder.next(p.stream.url);
+    p.skip.add(p.stream.url);
+    if (other) return playMpv(other);
+    // Link đọc từ mã trang không phát được: mở trang ngầm để trang tự tải luồng.
+    if (p.viaPage) { p.viaPage = false; p.stage = "sniff"; p.revealed = false; bar(true); return sniff(); }
+  }
   if (p.viaStream) return start(p.item, p.duration ? p.time : p.resume, false, p.queue, true);
   const direct = isDirect(p.item.url);
   if (p.loaded && !direct && Date.now() - p.retriedAt > 60000) {

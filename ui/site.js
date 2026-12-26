@@ -215,6 +215,29 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
     });
   }
 
+  /** Các biến chữ hoặc số khai báo sẵn trong mã trang. */
+  function varsOf(t) {
+    const out = new Map();
+    for (const m of t.matchAll(/(?:^|[\s;,{(])(?:(?:var|let|const)\s+)?([A-Za-z_$][\w$]*)\s*=\s*(?:(["'`])((?:(?!\2)[^\\\n]){0,500})\2|(\d{1,15}))(?=\s*[;,)\n\r]|\s*$)/g)) if (!out.has(m[1])) out.set(m[1], m[3] ?? m[4]);
+    return out;
+  }
+  /** Ghép lại link mà trang chia thành nhiều mảnh để giấu: "a" + b + "c", `${a}/b`, ["a","b"].join(""), chữ viết ngược. Không chạy mã của trang. */
+  function glue(t) {
+    if (t.length > 2 << 20) return "";
+    const vars = varsOf(t), out = [], lit = `(?:"[^"\\n]{0,300}"|'[^'\\n]{0,300}'|[A-Za-z_$][\\w$]*)`;
+    const value = (x) => (/^["']/.test(x) ? x.slice(1, -1) : vars.get(x));
+    const keep = (v) => { if (v && /^(https?:)?\/|\.(m3u8|mpd|mp4)/i.test(v)) out.push(`"${v}"`); };
+    for (const m of t.matchAll(new RegExp(`${lit}(?:\\s*\\+\\s*${lit}){1,12}`, "g"))) {
+      const parts = m[0].match(new RegExp(lit, "g")).map(value);
+      if (parts.every((x) => x != null)) keep(parts.join(""));
+    }
+    for (const m of t.matchAll(/`([^`\n]*\$\{[^`\n]+)`/g)) { let ok = true; const v = m[1].replace(/\$\{\s*([\w$]+)\s*\}/g, (_, k) => vars.get(k) ?? (ok = false, "")); if (ok && !v.includes("${")) keep(v); }
+    for (const m of t.matchAll(/\[((?:\s*(?:"[^"\n]*"|'[^'\n]*')\s*,?){2,40})\]\s*\.join\(\s*(["'])(.*?)\2\s*\)/g)) keep(m[1].match(/"[^"\n]*"|'[^'\n]*'/g).map((x) => x.slice(1, -1)).join(m[3]));
+    for (const m of t.matchAll(/(["'])([^"'\n]{8,2000})\1\s*\.split\(\s*(?:""|'')\s*\)\s*\.reverse\(\)/g)) keep([...m[2]].reverse().join(""));
+    for (const m of t.matchAll(/String\.fromCharCode\(\s*((?:\d{2,3}\s*,\s*){7,}\d{2,3})\s*\)/g)) keep(String.fromCharCode(...m[1].split(",").map(Number)));
+    return out.length ? "\n" + [...new Set(out)].join("\n") : "";
+  }
+
   /** Link mẫu còn chỗ trống như {streamName}, trang chỉ điền lúc chạy. */
   const BLANK = /(?:\{|%7B)(?:\s|%20)*[a-z_]\w*(?:\s|%20)*(?:\}|%7D)/i;
 
@@ -243,6 +266,7 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
       if (depth > 4 || seen.has(t)) return;
       seen.add(t);
       t = unpack(t).replaceAll("\\/", "/").replace(/\\u00([0-9a-f]{2})|\\x([0-9a-f]{2})/gi, (_, a, b) => String.fromCharCode(parseInt(a ?? b, 16))).replace(/&amp;|&#0?38;/g, "&").replace(/&quot;|&#0?34;/g, '"');
+      t += glue(t);
       const label = (at) => /label["']?\s*:\s*["'`]([^"'`]{1,30})/i.exec(t.slice(at, at + 400).split("}")[0])?.[1] ?? "";
       const whole = t.trim();
       if (/^(https?:)?\/\/\S+$/i.test(whole)) put(whole);
@@ -334,6 +358,82 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
     };
   }
 
+  const attr = (tag, name) => new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`, "i").exec(tag)?.[1] ?? "";
+  const form = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null)).toString();
+  const wpAjax = (html, base) => { const u = join(/["']([^"'\s]*admin-ajax\.php)["']/i.exec(html.replaceAll("\\/", "/"))?.[1] ?? "/wp-admin/admin-ajax.php", base); return u?.origin === base.origin ? u.href : ""; };
+  /** Giao diện WordPress DooPlay: mỗi máy chủ là một nút có data-post, data-nume, data-type. */
+  function dooplay(html, base) {
+    const out = [], url = wpAjax(html, base);
+    for (const m of html.matchAll(/<\w+[^>]*\sdata-nume\s*=[^>]*>/gi)) {
+      const post = attr(m[0], "data-post"), nume = attr(m[0], "data-nume"), type = attr(m[0], "data-type");
+      if (post && nume && type && !/trailer/i.test(nume) && url) out.push({ url, body: form({ action: "doo_player_ajax", post, nume, type }) });
+    }
+    return out.slice(0, 3);
+  }
+  /** Giao diện WordPress HaLim, hay gặp ở trang phim Việt: cấu hình nằm trong biến halim_cfg. */
+  function halim(html, base) {
+    const t = html.replaceAll("\\/", "/");
+    if (!/halim_cfg|halim-player|halimmovies/i.test(t)) return [];
+    const get = (...ks) => { for (const k of ks) { const v = new RegExp(`["']?\\b${k}["']?\\s*[:=]\\s*["']?([^"',;}\\s<>]+)`, "i").exec(t)?.[1]; if (v) return v; } return ""; };
+    const id = get("post_id", "postid"), ep = get("episode_slug", "episode"), sv = get("server_id", "server") || "1", nonce = get("nonce") || attr(t, "data-nonce");
+    if (!id) return [];
+    const out = [], player = join(get("player_url"), base);
+    if (get("player_url") && player?.origin === base.origin) { for (const [k, v] of [["episode_slug", ep], ["server_id", sv], ["subsv_id", ""], ["post_id", id], ["nonce", nonce], ["custom_var", ""]]) player.searchParams.set(k, v); out.push({ url: player.href }); }
+    const url = join(get("ajax_url"), base)?.origin === base.origin && get("ajax_url") ? join(get("ajax_url"), base).href : wpAjax(html, base);
+    if (url) out.push({ url, body: form({ action: "halim_ajax_player", nonce, episode: /\d+/.exec(ep)?.[0] ?? ep, server: sv, postid: id }) });
+    return out;
+  }
+  /** Lệnh gọi ngầm viết thẳng trong mã trang: $.post("/ajax/player", {id: 5}), fetch("/api/source/7")... Chỉ gọi khi biết đủ tham số. */
+  function inlineCalls(html, base) {
+    const out = [], t = html.replaceAll("\\/", "/"), vars = varsOf(t);
+    const want = /ajax|api|source|player|embed|getlink|get_link|stream|link|episode|load/i, never = /login|register|logout|comment|rating|rate|vote|like|report|search|track|count|view|follow|bookmark|delete|remove|upload|cart|pay/i;
+    const fields = (src) => {
+      const o = {};
+      for (const m of (src ?? "").matchAll(/["']?([\w$-]+)["']?\s*:\s*(?:(["'])(.*?)\2|(-?\d+(?:\.\d+)?)|([A-Za-z_$][\w$.]*))/g)) { const v = m[3] ?? m[4] ?? vars.get(m[5]); if (v == null) return null; o[m[1]] = v; }
+      return o;
+    };
+    const add = (raw, method, data) => {
+      const u = !BLANK.test(raw) && join(raw, base);
+      if (!u || u.origin !== base.origin || u.href === base.href || ASSET.test(u.pathname) || VIDEO.test(u.pathname) || !want.test(u.pathname + u.search) || never.test(u.pathname + u.search)) return;
+      const o = fields(data);
+      if (!o) return;
+      if (/post/i.test(method)) { if (Object.keys(o).length) out.push({ url: u.href, body: form(o) }); }
+      else { for (const [k, v] of Object.entries(o)) u.searchParams.set(k, v); out.push({ url: u.href }); }
+    };
+    for (const m of t.matchAll(/(?:\$|jQuery|axios)\.(post|get|getJSON)\(\s*["'`]([^"'`\s]+)["'`]\s*(?:,\s*\{([^{}]*)\})?/g)) add(m[2], m[1], m[3]);
+    for (const m of t.matchAll(/\.ajax\(\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)?)/g)) { const u = /\burl\s*:\s*["'`]([^"'`\s]+)["'`]/.exec(m[1])?.[1]; if (u) add(u, /(?:type|method)\s*:\s*["'](\w+)/i.exec(m[1])?.[1] ?? "get", /data\s*:\s*\{([^{}]*)\}/.exec(m[1])?.[1]); }
+    for (const m of t.matchAll(/\bfetch\(\s*["'`]([^"'`\s]+)["'`]\s*(\)|,\s*\{[^;]{0,400})/g)) add(m[1], /method\s*:\s*["'](\w+)/i.exec(m[2])?.[1] ?? "get", /URLSearchParams\(\s*\{([^{}]*)\}/.exec(m[2])?.[1]);
+    const seen = new Set();
+    return out.filter((c) => { const k = c.url + (c.body ?? ""); return !seen.has(k) && seen.add(k); }).slice(0, 3);
+  }
+  /** Trang phát nằm trong câu trả lời JSON: {"embed_url": "https://..."}. */
+  function framesIn(t, url) {
+    const out = [];
+    let root;
+    try { root = JSON.parse(t); } catch { return out; }
+    (function walk(x, name, d) {
+      if (d > 6) return;
+      if (typeof x === "string") { const u = /^(https?:)?\/\//.test(x) && /embed|iframe|player|link|url|src|file|source/i.test(name) && !BLANK.test(x) && join(x, url); if (u && !JUNK.test(u.hostname) && !ASSET.test(u.pathname) && !VIDEO.test(u.pathname)) out.push(u.href); }
+      else if (x && typeof x === "object") for (const [k, v] of Object.entries(x)) walk(v, Array.isArray(x) ? name : k, d + 1);
+    })(root, "", 0);
+    return out;
+  }
+
+  /** Chạy các hướng cùng lúc, hướng đứng trước được ưu tiên. Có kết quả rồi thì chỉ đợi hướng ưu tiên hơn thêm `grace` ms. */
+  function race(jobs, grace = 400) {
+    if (jobs.length < 2) return Promise.resolve(jobs[0] ?? null);
+    return new Promise((ok, no) => {
+      const got = jobs.map(() => undefined);
+      let late = false, timer = 0;
+      const look = () => {
+        for (const g of got) { if (g) { clearTimeout(timer); return ok(g); } if (g === undefined && !late) break; }
+        if (got.every((g) => g !== undefined)) return ok(got.find(Boolean) ?? null);
+        if (got.some(Boolean) && !timer) timer = setTimeout(() => { late = true; look(); }, grace);
+      };
+      jobs.forEach((j, n) => Promise.resolve(j).then((v) => { got[n] = v || null; look(); }, no));
+    });
+  }
+
   /**
    * Trang chỉ đưa trình phát ra khi POST tới /ajax.php (kiểu vlxx_server=1&id=3235&server=1).
    * `sure`: mã trang có nhắc tới cách này; không thì chỉ thử một lần khi hết cách khác.
@@ -347,6 +447,8 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
     add(/\bserver\(\s*\d+\s*,\s*["']?(\d+)/i.exec(html)?.[1]);
     add(/<[^>]+id\s*=\s*["'](?:video|player)[^>]*?\sdata-id\s*=\s*["'](\d+)/i.exec(html)?.[1]);
     add(/\b(?:video_?|movie_?|film_?|post_?)id["']?\s*[:=]\s*["']?(\d{2,})/i.exec(html)?.[1]);
+    const rules = [...dooplay(html, base), ...halim(html, base)];
+    if (rules.length) return { sure: true, calls: rules };
     const to = join(named || "/ajax.php", base), key = /\b(\w+_server)\b/.exec(html)?.[1] ?? "vlxx_server";
     if (!to || to.origin !== base.origin) return { sure: false, calls: [] };
     const calls = ids.slice(0, 2).flatMap((id) => [1, 2].map((n) => ({ url: to.href, body: `${key}=${n}&id=${id}&server=${n}` })));
@@ -356,55 +458,87 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
   /**
    * Đi từ trang phim tới link luồng. `get(url, referer, body)` trả về nội dung trang, có `body` thì gửi POST.
    * Trả về { episodes } nếu trang có nhiều tập, hoặc { streams, subs, page } khi tìm thấy luồng.
-   * `log` nhận từng bước để nút Kiểm tra nguồn hiển thị.
+   * Các khung nhúng và lệnh AJAX độc lập được tải cùng lúc; có kết quả tốt thì các hướng còn lại dừng.
+   * `check(streams, page)`: xem nội dung thật rồi bỏ link hỏng, giả, quá ngắn (Finder.check). `log` nhận từng bước để nút Kiểm tra nguồn hiển thị.
    */
-  async function resolve(url, get, { log = () => {}, eps: wantEps = true, max = 6 } = {}) {
+  async function resolve(url, get, { log = () => {}, eps: wantEps = true, max = 10, check = null } = {}) {
     const seen = new Set(), subs = new Set();
-    let left = max, found = null;
+    let left = max, found = null, over = false;
+    const good = async (list, page) => {
+      if (!check || !list.length) return list;
+      const r = await check(list, page);
+      if (r.length < list.length) log(`Bỏ ${list.length - r.length} link hỏng, giả hoặc ngắn dưới 3 phút`);
+      return r;
+    };
     async function visit(u, referer, depth) {
-      if (seen.has(u) || left <= 0) return null;
+      if (seen.has(u) || left <= 0 || over) return null;
       seen.add(u); left--;
+      // Link đuôi lạ: chỉ cần xem vài KB đầu là biết có phải luồng không.
+      if (depth > 8 && check) { const r = await good([{ url: u, label: "" }], referer); log(`Xem ${u}: ${r.length ? "là luồng phát" : "không phải luồng"}`); return r.length ? { streams: r, page: referer } : null; }
       let html;
       try { html = await get(u, referer); }
       catch (e) { log(`GET ${u}: ${e.message ?? e}`); if (!depth) throw e; return null; }
-      if (/^\s*#EXTM3U/.test(html)) { log(`GET ${u}: đây là luồng HLS`); return { streams: [{ url: u, label: "" }], page: referer || u }; }
+      if (over) return null;
+      if (/^\s*#EXTM3U/.test(html)) {
+        log(`GET ${u}: đây là luồng HLS`);
+        // Người dùng đưa thẳng link luồng thì phát, ngắn dài gì cũng được.
+        const r = depth ? await good([{ url: u, label: "" }], referer || u) : [{ url: u, label: "" }];
+        return r.length ? { streams: r, page: referer || u } : null;
+      }
       // Link đuôi lạ mà không phải HLS thì thôi, không coi như trang web.
       if (depth > 8) { log(`GET ${u}: không phải luồng HLS`); return null; }
       const w = parseWatch(html, u);
       w.subs.forEach((s) => subs.add(s));
       log(`GET ${u}: ${w.streams.length} luồng, ${w.frames.length} khung nhúng, ${w.episodes.reduce((n, g) => n + g.list.length, 0)} tập`);
-      if (wantEps && !found && w.episodes.some((g) => g.list.length > 1)) found = { episodes: w.episodes, here: w.streams.length ? { url: u, streams: w.streams } : null };
+      if (wantEps && !found && w.episodes.some((g) => g.list.length > 1)) { const here = await good(w.streams, u); found ??= { episodes: w.episodes, here: here.length ? { url: u, streams: here } : null }; }
       if (found && wantEps) return null;
       const ajax = ajaxCalls(html, u);
-      if (ajax.sure) { const r = await post(ajax.calls, u, depth); if (r) return r; }
-      if (w.streams.length) return { streams: w.streams, page: u };
-      for (const m of w.maybe) if (!w.frames.includes(m)) { const r = await visit(m, u, 9); if (r) return r; }
-      if (depth >= 3) return null;
-      for (const f of w.frames.slice(0, 3)) { const r = await visit(f, u, depth + 1); if (r) return r; if (found) return null; }
+      // Bước 1: thứ trang chỉ thẳng ra.
+      const first = [];
+      if (ajax.sure) first.push(post(ajax.calls, u, depth));
+      if (w.streams.length) first.push(good(w.streams, u).then((r) => r.length && { streams: r, page: u }));
+      const direct = await race(first);
+      if (direct || over || (found && wantEps)) return direct;
+      // Bước 2: link chưa rõ, lệnh gọi ngầm và khung nhúng, cùng lúc.
+      const next = w.maybe.filter((m) => !w.frames.includes(m)).map((m) => visit(m, u, 9));
+      if (depth < 4) next.push(...w.frames.slice(0, 4).map((f) => visit(f, u, depth + 1)));
+      if (!ajax.sure) next.push(post(inlineCalls(html, new URL(u)), u, depth));
+      const deep = await race(next);
+      if (deep || over || (found && wantEps) || depth >= 4) return deep;
+      // Bước 3: sang trang xem, rồi mới đoán.
       const on = w.watch || w.episodes[0]?.list[0]?.u;
       const r = on && on !== u ? await visit(on, u, depth + 1) : null;
       return r || found || ajax.sure ? r : post(ajax.calls, u, depth);
     }
     async function post(calls, u, depth) {
       for (const c of calls) {
+        const name = c.body ? `POST ${c.url} ${c.body}` : `GET ${c.url}`;
+        if (over || seen.has(name) || left <= -4) return null;
+        seen.add(name); left--;
         let t;
-        try { t = await get(c.url, u, c.body); } catch (e) { log(`POST ${c.url} ${c.body}: ${e.message ?? e}`); continue; }
+        try { t = await get(c.url, u, c.body); } catch (e) { log(`${name}: ${e.message ?? e}`); continue; }
         // Trả về cả một trang web nghĩa là địa chỉ này không phải nơi lấy trình phát.
-        if (t.length > 50000 || /<html[\s>]/i.test(t)) { log(`POST ${c.url} ${c.body}: không trả về trình phát`); return null; }
-        const w = parseWatch(t, c.url);
-        log(`POST ${c.url} ${c.body}: ${w.streams.length} luồng, ${w.frames.length} khung nhúng`);
+        if (t.length > 50000 || /<html[\s>]/i.test(t)) { log(`${name}: không trả về trình phát`); return null; }
+        const w = parseWatch(t, c.url), frames = [...new Set([...w.maybe, ...w.frames, ...framesIn(t, c.url)])];
+        log(`${name}: ${w.streams.length} luồng, ${frames.length} khung nhúng`);
         w.subs.forEach((s) => subs.add(s));
-        if (w.streams.length) return { streams: w.streams, page: u };
+        const mine = await good(w.streams, u);
+        if (mine.length) return { streams: mine, page: u };
         left = Math.max(left, 3);
-        for (const f of [...w.maybe, ...w.frames].slice(0, 2)) { const r = await visit(f, u, Math.min(depth + 1, 3)); if (r) return r; }
+        const r = await race(frames.slice(0, 3).map((f) => visit(f, u, Math.min(depth + 1, 4))));
+        if (r) return r;
       }
       return null;
     }
     const r = await visit(url, "", 0);
+    over = true;
     if (found) return { ...found, subs: [...subs] };
     return r ? { ...r, subs: [...subs] } : { streams: [], subs: [...subs], page: url };
   }
 
-  return { parseList, parseWatch, resolve };
+  /** Các link phát nằm trong một đoạn JSON hay mã, cho bộ tìm link khi trang ngầm nhận được câu trả lời của API. */
+  const links = (text, url) => { const d = dig(text, url); return [...d.streams.keys(), ...d.maybe].slice(0, 8); };
+
+  return { parseList, parseWatch, resolve, links };
 })();
 if (typeof module !== "undefined") module.exports = { Site };

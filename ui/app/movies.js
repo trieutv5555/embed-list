@@ -147,7 +147,7 @@ async function openMovie(m, playKey = "") {
   status(error, true);
 }
 async function siteEpisodes(url, src) {
-  const r = await Site.resolve(url, siteGet(src.referer, src.user_agent, src.list)), got = Date.now();
+  const r = await Site.resolve(url, siteGet(src.referer, src.user_agent, src.list), { check: checker(src.referer, src.user_agent, true) }), got = Date.now();
   if (r.episodes) {
     return r.episodes.flatMap((g, n) => g.list.map((e) => {
       const s = r.here?.url === e.u ? r.here.streams[0].url : "";
