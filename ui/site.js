@@ -341,7 +341,7 @@ else list = blocks(parse(roots.map((r) => r.outerHTML).join("")), base, pick)[0]
       try { (function walk(x) { if (typeof x === "string") { if (VIDEO.test(x) && /^(https?:)?\//.test(x)) for (const k of dig(`"${x}"`, url).streams.keys()) if (!d.streams.has(k)) d.streams.set(k, ""); } else if (x && typeof x === "object") Object.values(x).forEach(walk); })(JSON.parse(s.textContent)); } catch {}
     }
     for (const f of doc.querySelectorAll("iframe,embed,[data-embed],[data-iframe],[data-link]"))
-      for (const k of ["src", "data-src", "data-lazy-src", "data-embed", "data-iframe", "data-link"]) if (!EP.test(text(f))) d.frame(f.getAttribute(k));
+      for (const k of ["src", "data-src", "data-lazy-src", "data-embed", "data-iframe", "data-link"]) if (!EP.test(text(f))) d.frame(f.getAttribute(k)?.replace(/^\\?"|\\?"$/g, "")); // HTML nằm trong JSON còn dấu \".
     // Link nhúng thuộc về một tập thì không phải trình phát của trang này.
     const eps = episodes(doc, base);
     let watch = "";

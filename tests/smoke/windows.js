@@ -19,7 +19,7 @@ addEventListener("load", async () => {
     ["đuôi .vl", { url: B + "/vl" }],
     ["trang web POST ajax.php", { url: B + "/video/phim-ajax-1/3235/", page: true }],
     ["trang chỉ có video ngắn thì không phát", { url: B + "/ngan" }, () => play?.stage === "sniff" && /8\d giây/.test($("noticeText").textContent)],
-    ["link người dùng dán, video 88 giây vẫn phát", { url: B + "/ngan.m3u8" }, () => play?.stage === "mpv" && play.loaded && play.time > 1],
+    ["link người dùng dán, video 88 giây vẫn phát", { url: B + "/ngan.m3u8", referer: B + "/" }, () => play?.stage === "mpv" && play.loaded && play.time > 1],
   ]) {
     start({ id: "t" + ++n, name, referer: "", user_agent: "", ...i }, 0);
     await step(name, ok ?? film);
