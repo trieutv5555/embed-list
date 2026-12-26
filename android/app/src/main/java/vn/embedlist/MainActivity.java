@@ -278,7 +278,7 @@ public final class MainActivity extends Activity {
             case "player_subs": onMain(id, () -> player.setCues(a.optJSONArray("cues"))); break;
             case "keyboard": onMain(id, () -> { ui.requestFocus(); ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(ui, 0); }); break;
             case "switch_ui": onMain(id, () -> switchUi(!tv)); break;
-            case "exit": onMain(id, this::finish); break;
+            case "exit": onMain(id, this::askExit); break;
             case "lan_open": reply(id, true, lanOpen()); break;
             case "lan_poll": reply(id, true, lanPoll()); break;
             case "lan_close": lanClose(); reply(id, true, null); break;
@@ -481,6 +481,7 @@ public final class MainActivity extends Activity {
         ui = null;
         root.removeView(w);
         w.destroy();
+        if (exit != null) exit.dismiss();
         super.onDestroy();
     }
 
@@ -490,7 +491,19 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if (embed.leaveFull()) return;
         if (player.full) { setFull(false); return; }
-        ui.evaluateJavascript("window.__back?__back():false", v -> { if (!"true".equals(v)) moveTaskToBack(true); });
+        ui.evaluateJavascript("window.__back?__back():false", v -> { if (!"true".equals(v)) askExit(); });
+    }
+
+    private AlertDialog exit;
+
+    /** Hỏi trước khi đóng app. Bấm Back trong hộp này là ở lại. */
+    private void askExit() {
+        if (isFinishing() || (exit != null && exit.isShowing())) return;
+        exit = new AlertDialog.Builder(this).setMessage("Đóng Embed List?")
+            .setPositiveButton("Đóng app", (x, y) -> finish())
+            .setNegativeButton("Ở lại", null).show();
+        // Remote: bấm OK là đóng luôn, khỏi phải dò nút.
+        if (tv) exit.getButton(AlertDialog.BUTTON_POSITIVE).requestFocus();
     }
 
     /** Phím của remote đổi sang mã phím mà giao diện tivi đang dùng. */

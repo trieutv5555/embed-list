@@ -27,6 +27,27 @@ for i in $(seq 420); do
   grep -q 'FATAL EXCEPTION' log.txt && { sleep 2; break; }
 done
 if [ $KIND = phone ]; then adb shell input keyevent KEYCODE_HOME; sleep 3; shot "thu nhỏ"; fi
+# Nút Back ở màn hình chính phải hỏi trước khi đóng.
+ACT=$P/vn.embedlist.MainActivity
+asking() { adb shell rm -f /sdcard/u.xml; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml 2>/dev/null | tr '>' '\n' > u.txt; grep -q 'Đóng Embed List?' u.txt; }
+alive() { adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity|ResumedActivity:' | grep -q "$P"; }
+until_ask() { for i in 1 2 3 4 5 6 7 8; do asking && return 0; alive || return 1; adb shell input keyevent KEYCODE_BACK; sleep 2; done; asking; }
+check() { if eval "$2"; then echo "SMOKE ĐƯỢC $1"; else echo "SMOKE HỎNG $1"; fi | tee -a log.txt; }
+adb shell am start -W -n $ACT >/dev/null; sleep 3
+check "Back hỏi trước khi đóng" until_ask
+shot "hỏi đóng app"
+adb shell input keyevent KEYCODE_BACK; sleep 2
+check "Back trong hộp hỏi là ở lại" "alive && ! asking"
+until_ask
+if [ $KIND = tv ]; then adb shell input keyevent KEYCODE_DPAD_CENTER
+else
+  asking; adb shell input tap $(grep -i 'text="Đóng app"' u.txt | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
+fi
+sleep 3
+check "chọn Đóng app thì đóng" "! alive"
+adb shell am start -W -n $ACT >/dev/null; sleep 6
+check "mở lại sau khi đóng" alive
+shot "mở lại"
 echo "===== KẾT QUẢ"; sed 's/ (https:.*//' log.txt | tail -80
 grep -aE '^POST' server.log | head -5
 grep -q 'FATAL EXCEPTION' log.txt && exit 1

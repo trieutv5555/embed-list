@@ -86,6 +86,7 @@ function paint() {
 }
 let exitAt = 0;
 function exit() {
+  if (window.NativeTV) return window.webOSSystem.close(); // Android có hộp hỏi riêng
   if (Date.now() - exitAt < 3000) { if (window.webOSSystem?.close) return window.webOSSystem.close(); return window.close(); }
   exitAt = Date.now(); toast("Bấm Back lần nữa để thoát");
 }
