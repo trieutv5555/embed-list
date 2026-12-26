@@ -56,6 +56,8 @@ jobs:
           npm install --no-save --silent jsdom
           node tests/api.test.js
           node tests/site.test.js
+          node tests/ui.test.js
+          bash tests/shared/relay.sh rust
 
       # Nhánh khác main ra app tên "Embed List Beta", dữ liệu riêng, cài song song với bản chính.
       - name: Đánh dấu bản thử

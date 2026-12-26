@@ -28,7 +28,10 @@ jobs:
         with: { gradle-version: 8.14.3 }
       - run: npm install --no-save @babel/core @babel/preset-env qrcode-generator
       - name: Thử phần lõi
-        run: sh tests/android/core.sh
+        run: |
+          sh tests/android/core.sh
+          node tests/ios.test.js
+          bash tests/shared/relay.sh android
       - name: Lấy khoá ký
         if: github.ref == 'refs/heads/main'
         env:

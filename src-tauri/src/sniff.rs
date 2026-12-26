@@ -170,55 +170,54 @@ impl Collector {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
-    fn s(u: &str) -> Stream {
-        Stream { url: u.into(), ..Default::default() }
+
+    /// Bộ ca chung với bản iOS.
+    pub fn cases(name: &str) -> Vec<serde_json::Value> {
+        let all: serde_json::Value = serde_json::from_str(include_str!("../../tests/shared/cases.json")).unwrap();
+        all[name].as_array().unwrap_or_else(|| panic!("Thiếu nhóm {name}")).clone()
     }
 
     #[test]
-    fn classifies() {
-        assert_eq!(classify("https://c.com/a/master.m3u8?t=1", ""), Some(Kind::Manifest));
-        assert_eq!(classify("https://c.com/x", "application/vnd.apple.mpegurl"), Some(Kind::Manifest));
-        assert_eq!(classify("https://c.com/v.mp4?token=1", ""), Some(Kind::File));
-        assert_eq!(classify("https://c.com/a/seg-1.ts", "video/mp2t"), None);
-        assert_eq!(classify("https://c.com/player.js?f=a.m3u8", "text/javascript"), None);
-        assert_eq!(classify("https://r1.googlevideo.com/videoplayback", "video/mp4"), None);
-        assert_eq!(classify("https://ads.popads.net/v.mp4", ""), None);
-        assert!(!is_ad("https://notpopads.net/"));
+    fn shared_classify() {
+        for c in cases("classify") {
+            let got = classify(c[0].as_str().unwrap(), c[1].as_str().unwrap()).map(|k| if k == Kind::Manifest { "manifest" } else { "file" });
+            assert_eq!(got, c[2].as_str(), "{c}");
+        }
+        for c in cases("isAd") {
+            assert_eq!(is_ad(c[0].as_str().unwrap()), c[1], "{c}");
+        }
     }
 
     #[test]
-    fn finds_subtitles() {
-        let base = url::Url::parse("https://p.com/e/1").unwrap();
-        let html = r#"<script>const subtitleUrl = `https://c.com/a/subtitle.vtt`; var o={"file":"https:\/\/c.com\/en.srt?x=1"};
-            const t = "/thumbs/1.vtt"; const z = `${base}/x.vtt`; const e = "";</script><track src='/sub/vi.vtt'><a href="https://c.com/a/subtitle.vtt">"#;
-        assert_eq!(subtitles_in(html, &base), ["https://c.com/a/subtitle.vtt", "https://c.com/en.srt?x=1", "https://p.com/sub/vi.vtt"]);
-        assert!(is_subtitle("https://c.com/subtitle.vtt?t=1"));
-        assert!(!is_subtitle("https://c.com/hls/sub-0001.vtt"));
-        assert!(!is_subtitle("https://c.com/index.m3u8"));
+    fn shared_subtitles() {
+        for c in cases("isSubtitle") {
+            assert_eq!(is_subtitle(c[0].as_str().unwrap()), c[1], "{c}");
+        }
+        for c in cases("subtitlesIn") {
+            let base = url::Url::parse(c["base"].as_str().unwrap()).unwrap();
+            assert_eq!(serde_json::json!(subtitles_in(c["html"].as_str().unwrap(), &base)), c["out"], "{c}");
+        }
+    }
+
+    #[test]
+    fn shared_collector() {
+        for t in cases("collector") {
+            let mut c = Collector::default();
+            for a in t["add"].as_array().unwrap() {
+                let s = Stream { url: a[0].as_str().unwrap().into(), ..Default::default() };
+                let wait = c.add(s, a[1].as_str().unwrap(), a[2].as_i64().map(|n| n as i32));
+                assert_eq!(wait.map(|n| n as u64), a[3].as_u64(), "{t} {a}");
+            }
+            assert_eq!(c.take(false).map(|s| s.url).as_deref(), t["take"][0].as_str(), "{t}");
+            assert_eq!(c.take(true).map(|s| s.url).as_deref(), t["take"][1].as_str(), "{t}");
+        }
+    }
+
+    #[test]
+    fn odd_names() {
         assert!(odd_name("https://c.com/manifest-s1/03235.vl?t=1") && odd_name("https://c.com/hls/abc"));
         assert!(!odd_name("https://c.com/a.m3u8?x=1") && !odd_name("https://c.com/a.MP4"));
-        assert!(is_hls(b"\xef\xbb\xbf#EXTM3U\n") && is_hls(b"#EXTM3U") && !is_hls(b"<html>") && !is_hls(b""));
-    }
-
-    #[test]
-    fn prefers_working_manifest() {
-        let mut c = Collector::default();
-        c.add(s("https://c.com/ad.mp4"), "", Some(200));
-        c.add(s("https://c.com/1.m3u8"), "", None);
-        c.add(s("https://c.com/1.m3u8"), "", Some(403));
-        c.add(s("https://c.com/2.m3u8"), "", None);
-        c.add(s("https://c.com/2.m3u8"), "", Some(200));
-        assert_eq!(c.take(false).unwrap().url, "https://c.com/2.m3u8");
-        assert!(c.take(true).is_none());
-    }
-
-    #[test]
-    fn file_only_when_allowed() {
-        let mut c = Collector::default();
-        assert_eq!(c.add(s("https://c.com/v.mp4"), "", Some(206)), Some(2500));
-        assert!(c.take(false).is_none());
-        assert!(c.take(true).is_some());
     }
 }

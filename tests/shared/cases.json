@@ -1,0 +1,106 @@
+{
+  "//": "Ca thử chung cho Rust (src-tauri), JavaScript (ios/web-src/core.js) và Swift (ios/Sources/Relay.swift). Thêm ca ở đây thì mọi nền tảng đều phải đạt. Xem tests/README.md.",
+  "classify": [
+    ["https://c.com/a/master.m3u8?t=1","","manifest"],
+    ["https://c.com/x","application/vnd.apple.mpegurl","manifest"],
+    ["https://c.com/x","Application/X-MpegURL; charset=utf-8","manifest"],
+    ["https://c.com/x","application/dash+xml","manifest"],
+    ["https://c.com/a/b.MPD","","manifest"],
+    ["https://c.com/manifest-s1/03235.vl?t=1","","manifest"],
+    ["https://c.com/a.m3u8/seg-1.ts","","manifest"],
+    ["https://c.com/v.mp4?token=1","","file"],
+    ["https://c.com/V.MKV","","file"],
+    ["https://c.com/stream","video/mp4","file"],
+    ["https://c.com/stream","Video/WebM; codecs=vp9","file"],
+    ["https://c.com/stream","video/x-matroska","file"],
+    ["https://c.com/stream","video/mp2t",null],
+    ["https://c.com/a/seg-1.ts","video/mp2t",null],
+    ["https://c.com/a/seg-1.mp4","video/mp4",null],
+    ["https://c.com/frag/1.mp4","",null],
+    ["https://c.com/a/init.mp4","video/mp4",null],
+    ["https://c.com/a/1.m4s","video/mp4",null],
+    ["https://c.com/a.b/stream","text/html",null],
+    ["https://c.com/player.js?f=a.m3u8","text/javascript",null],
+    ["https://c.com/a.jpg","video/mp4",null],
+    ["https://r1.googlevideo.com/videoplayback","video/mp4",null],
+    ["https://ads.popads.net/v.mp4","",null],
+    ["https://doubleclick.net/a.m3u8","",null],
+    ["blob:https://c.com/a.m3u8","",null],
+    ["ftp://c.com/a.m3u8","",null],
+    ["không phải link","",null],
+    ["","video/mp4",null]
+  ],
+  "isAd": [
+    ["https://ads.popads.net/",true],
+    ["https://popads.net/x",true],
+    ["https://POPADS.net/x",true],
+    ["https://notpopads.net/",false],
+    ["https://popads.net.vn/",false],
+    ["https://c.com/?u=popads.net",false],
+    ["popads.net",false]
+  ],
+  "isSubtitle": [
+    ["https://c.com/subtitle.vtt?t=1",true],
+    ["https://c.com/a.SRT",true],
+    ["https://c.com/a.ass",true],
+    ["https://c.com/ep12.vtt",true],
+    ["https://c.com/hls/sub-0001.vtt",false],
+    ["https://c.com/ep123.vtt",false],
+    ["https://c.com/segment1.vtt",false],
+    ["https://c.com/seg/a.vtt",false],
+    ["https://c.com/thumbs.vtt",false],
+    ["https://c.com/preview/a.vtt",false],
+    ["https://c.com/index.m3u8",false],
+    ["https://c.com/a.vtt.js",false],
+    ["data:text/vtt,a.vtt",false]
+  ],
+  "subtitlesIn": [
+    {"base":"https://p.com/e/1","html":"<script>const subtitleUrl = `https://c.com/a/subtitle.vtt`; var o={\"file\":\"https:\\/\\/c.com\\/en.srt?x=1\"};\n const t = \"/thumbs/1.vtt\"; const z = `${base}/x.vtt`; const e = \"\";</script><track src='/sub/vi.vtt'><a href=\"https://c.com/a/subtitle.vtt\">","out":["https://c.com/a/subtitle.vtt","https://c.com/en.srt?x=1","https://p.com/sub/vi.vtt"]},
+    {"base":"https://p.com/e/1","html":"data-s=\"{&quot;u&quot;:&quot;//c.com/a.vtt?x=1&amp;y=2&quot;}\" b='sub.ASS#vi' c=\"https:\\u002F\\u002Fc.com\\u002Fb.vtt\"","out":["https://c.com/a.vtt?x=1&y=2","https://p.com/e/sub.ASS#vi","https://c.com/b.vtt"]},
+    {"base":"https://p.com/","html":"không có gì \"a.vttx\" 'ftp://c.com/a.vtt'","out":[]}
+  ],
+  "collector": [
+    {"add":[["https://c.com/ad.mp4","",200,2500],["https://c.com/1.m3u8","",null,700],["https://c.com/1.m3u8","",403,null],["https://c.com/2.m3u8","",null,700],["https://c.com/2.m3u8","",200,700]],"take":["https://c.com/2.m3u8",null]},
+    {"add":[["https://c.com/v.mp4","",206,2500]],"take":[null,"https://c.com/v.mp4"]},
+    {"add":[["https://c.com/1.m3u8","",null,700],["https://c.com/2.m3u8","",200,700]],"take":["https://c.com/2.m3u8",null]},
+    {"add":[["https://c.com/1.m3u8","",null,700],["https://c.com/2.m3u8","",null,700]],"take":["https://c.com/1.m3u8",null]},
+    {"add":[["https://c.com/a.js","text/javascript",200,null]],"take":[null,null]}
+  ],
+  "playlist": [
+    {"text":"﻿#EXTM3U\r\n#EXTINF:-1 tvg-id=\"a\" group-title=\"Phim, bộ\",Tập 1, phần 2\r\n#EXTVLCOPT:http-referrer=https://goc.com/\r\n#EXTVLCOPT:http-user-agent=Mozilla/5.0 (X; Y)\r\nhttps://a.com/embed/1?x=1&y=2\r\n#EXTINF:-1,Kênh 2\nhttps://b.com/live.m3u8\n","out":[{"name":"Tập 1, phần 2","url":"https://a.com/embed/1?x=1&y=2","group":"Phim, bộ","referer":"https://goc.com/","user_agent":"Mozilla/5.0 (X; Y)"},{"name":"Kênh 2","url":"https://b.com/live.m3u8","group":"","referer":"","user_agent":""}]},
+    {"text":"Phim A | https://x.com/e/1\nhttps://x.com/e/2 | Phim B\nhttps://x.com/e/3|Phim-C\nPhim D\n<iframe width=\"1\"\n data-src=\"no\" src=\"//y.com/v?a=1&amp;b=2\" allowfullscreen></iframe>\n<iframe src='https://z.com/q'></iframe><iframe src=https://z.com/w></iframe>\nhttps://k.com/s.m3u8|Referer=https%3A%2F%2Fr.com%2F&User-Agent=x\nchỉ là chữ","out":[{"name":"Phim A","url":"https://x.com/e/1","group":"","referer":"","user_agent":""},{"name":"Phim B","url":"https://x.com/e/2","group":"","referer":"","user_agent":""},{"name":"Phim-C","url":"https://x.com/e/3","group":"","referer":"","user_agent":""},{"name":"Phim D","url":"https://y.com/v?a=1&b=2","group":"","referer":"","user_agent":""},{"name":"z.com · q","url":"https://z.com/q","group":"","referer":"","user_agent":""},{"name":"z.com · w","url":"https://z.com/w","group":"","referer":"","user_agent":""},{"name":"k.com · s.m3u8","url":"https://k.com/s.m3u8","group":"","referer":"https://r.com/","user_agent":"x"}]},
+    {"text":"#EXTINF:-1 tvg-name=\"Tên phụ\" http-referrer=\"https://r.com/\" http-user-agent=\"UA\",\n#EXTGRP:Nhóm 1\n#KODIPROP:x\nhttps://a.com/1\nhttps://www.a.com/\n\n","out":[{"name":"Tên phụ","url":"https://a.com/1","group":"Nhóm 1","referer":"https://r.com/","user_agent":"UA"},{"name":"a.com","url":"https://www.a.com/","group":"","referer":"","user_agent":""}]},
+    {"text":"1. HTTPS://A.com/x Tập cuối\nhttps://\nhttp://[sai\nftp://a.com/b\n<p>https://a.com/y</p>","out":[{"name":"1.","url":"HTTPS://A.com/x","group":"","referer":"","user_agent":""},{"name":"<p>","url":"https://a.com/y</p>","group":"","referer":"","user_agent":""}]},
+    {"text":"","out":[]}
+  ],
+  "isHls": [
+    [["#EXTM3U"],true],
+    [["hex:efbbbf","#EXTM3U\n"],true],
+    [["\r\n  #EXTM3U\n"],true],
+    [["#extm3u"],false],
+    [["<html>#EXTM3U"],false],
+    [["<html>"],false],
+    [[],false],
+    [["ts:1"],false]
+  ],
+  "fakeImage": [
+    [["BM:","zero:55","ts:5"],58],
+    [["hex:89504e47","zero:9000","ts:5"],9004],
+    [["hex:ffd8ffe0","zero:100","ts:3"],104],
+    [["GIF89a","ts:3"],6],
+    [["RIFF","zero:8","ts:3"],12],
+    [["ts:5"],null],
+    [["BM:","zero:55"],null],
+    [["BM:","zero:55","ts:2"],null],
+    [["BM","zero:5000"],null],
+    [["zero:58","ts:5"],null],
+    [[],null]
+  ],
+  "site": [
+    ["https://rr1.kho.com/a","https://goc.test/phim/1","goc.test kho.com"],
+    ["https://kho.com/a",""," kho.com"],
+    ["https://a.b.c.kho.vn:8443/a","https://goc.test/","goc.test kho.vn"],
+    ["http://10.0.0.1/a",""," 10.0.0.1"],
+    ["http://localhost:80/a",""," localhost"]
+  ]
+}

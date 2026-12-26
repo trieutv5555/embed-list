@@ -50,8 +50,7 @@ async fn get(url: &str, s: &Stream, range: Option<&str>) -> Option<reqwest::Resp
 }
 
 /// Đọc phần đầu, đủ để biết đây là gì.
-async fn head(res: &mut reqwest::Response) -> Option<Vec<u8>> {
-    let mut b = Vec::new();
+async fn head(res: &mut reqwest::Response, mut b: Vec<u8>) -> Option<Vec<u8>> {
     while b.len() < HEAD || (b.len() < HEAD_MAX && is_image(&b) && fake_image(&b).is_none()) {
         match res.chunk().await.ok()? {
             Some(c) => b.extend_from_slice(&c),
@@ -88,7 +87,7 @@ pub async fn inspect(s: &Stream) -> Kind {
         for _ in 0..3 {
             let mut res = get(&link, s, None).await.filter(|r| r.status().is_success())?;
             let base = res.url().clone();
-            let b = head(&mut res).await?;
+            let b = head(&mut res, Vec::new()).await?;
             if !is_hls(&b) {
                 return fake_image(&b);
             }
@@ -112,8 +111,8 @@ pub async fn inspect(s: &Stream) -> Kind {
 fn site(s: &Stream) -> String {
     let host = |u: &str| Url::parse(u).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
     let h = host(&s.url);
-    let tail: Vec<&str> = h.rsplit('.').take(2).collect();
-    format!("{} {}", host(&s.referer), if h.parse::<std::net::IpAddr>().is_ok() { h.clone() } else { tail.join(".") })
+    let tail = h.rmatch_indices('.').nth(1).map_or(h.as_str(), |(i, _)| &h[i + 1..]);
+    format!("{} {}", host(&s.referer), if h.parse::<std::net::IpAddr>().is_ok() { &h } else { tail })
 }
 
 /// Các nơi đã gặp ảnh giả từ lúc mở app: lần sau đi thẳng qua trạm.
@@ -128,10 +127,107 @@ pub fn remember(s: &Stream) {
     seen().lock().unwrap().insert(site(s));
 }
 
+/// Một link gốc. `part` là khúc (vị trí, độ dài) trong file gốc, khi nhiều đoạn phim nằm chung một file.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Link {
+    url: String,
+    part: Option<(u64, u64)>,
+}
+
+/// Điều đã biết về một đoạn sau lần tải đầu: ảnh giả dài bao nhiêu, phần còn lại dài bao nhiêu.
+#[derive(Clone)]
+struct Info {
+    skip: u64,
+    len: u64,
+    kind: String,
+}
+
 #[derive(Default)]
 struct Links {
-    all: Vec<String>,
-    index: HashMap<String, usize>,
+    all: Vec<(Link, Option<Info>)>,
+    index: HashMap<Link, usize>,
+}
+
+/// Range mà trình phát xin. Kiểu lạ (nhiều khúc, ngược đầu đuôi) thì coi như không có, đúng theo RFC 9110.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Ask {
+    From(u64, Option<u64>),
+    Last(u64),
+}
+
+fn ask(v: &str) -> Option<Ask> {
+    let num = |s: &str| if s.bytes().all(|b| b.is_ascii_digit()) { s.parse::<u64>().ok() } else { None };
+    let (a, b) = v.trim().strip_prefix("bytes=")?.split_once('-')?;
+    match (a, b) {
+        ("", n) => num(n).map(Ask::Last),
+        (a, "") => num(a).map(|a| Ask::From(a, None)),
+        (a, b) => num(a).zip(num(b)).filter(|(a, b)| a <= b).map(|(a, b)| Ask::From(a, Some(b))),
+    }
+}
+
+impl Ask {
+    /// Byte đầu và byte cuối trong nội dung dài `len`, None nếu nằm ngoài.
+    fn within(self, len: u64) -> Option<(u64, u64)> {
+        let last = len.checked_sub(1)?;
+        match self {
+            Ask::From(a, b) => (a <= last).then(|| (a, b.map_or(last, |b| b.min(last)))),
+            Ask::Last(n) => (n > 0).then(|| (len.saturating_sub(n), last)),
+        }
+    }
+}
+
+/// Đọc `dài@vị trí` của EXT-X-BYTERANGE. Không ghi vị trí thì nối tiếp khúc trước của cùng file.
+fn byte_range(v: &str) -> Option<(u64, Option<u64>)> {
+    let (n, at) = v.trim().split_once('@').map_or((v.trim(), None), |(n, at)| (n, Some(at)));
+    Some((n.parse().ok().filter(|n| *n > 0)?, at.map(str::parse).transpose().ok()?))
+}
+
+/// Gỡ thuộc tính BYTERANGE="..." khỏi một thẻ như EXT-X-MAP.
+fn take_range(tag: &str) -> (String, Option<(u64, Option<u64>)>) {
+    let cut = tag.split_once(",BYTERANGE=\"").and_then(|(a, b)| b.split_once('"').map(|(v, c)| (a, v, c)));
+    match cut.and_then(|(a, v, c)| byte_range(v).map(|v| (format!("{a}{c}"), v))) {
+        Some((rest, v)) => (rest, Some(v)),
+        None => (tag.to_string(), None),
+    }
+}
+
+/// Nội dung đang tải: `buf` là phần đã đọc mà chưa dùng.
+struct Body {
+    res: reqwest::Response,
+    buf: Vec<u8>,
+}
+
+impl Body {
+    async fn skip(&mut self, mut n: u64) -> Option<()> {
+        while n >= self.buf.len() as u64 && n > 0 {
+            n -= self.buf.len() as u64;
+            self.buf.clear();
+            if n > 0 {
+                self.buf.extend_from_slice(&self.res.chunk().await.ok()??);
+            }
+        }
+        self.buf.drain(..n as usize);
+        Some(())
+    }
+    /// Gửi tiếp đúng `left` byte, hoặc tới hết nếu không biết trước.
+    async fn send(mut self, c: &mut TcpStream, left: Option<u64>) -> Option<()> {
+        let mut left = left.unwrap_or(u64::MAX);
+        loop {
+            let n = left.min(self.buf.len() as u64);
+            c.write_all(&self.buf[..n as usize]).await.ok()?;
+            left -= n;
+            if left == 0 {
+                return Some(());
+            }
+            self.buf = self.res.chunk().await.ok()??.into();
+        }
+    }
+}
+
+/// Đọc `Content-Range: bytes 5-9/100` thành (5, 9).
+fn content_range(res: &reqwest::Response) -> Option<(u64, u64)> {
+    let (a, b) = res.headers().get("content-range")?.to_str().ok()?.trim().strip_prefix("bytes ")?.split('/').next()?.split_once('-')?;
+    Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
 }
 
 struct Shared {
@@ -142,14 +238,15 @@ struct Shared {
 
 impl Shared {
     /// Địa chỉ trên trạm cho một link gốc. Đuôi chỉ để trình phát khỏi phàn nàn.
-    fn path(&self, url: String, ext: &str) -> String {
+    fn path(&self, url: String, part: Option<(u64, u64)>, ext: &str) -> String {
+        let link = Link { url, part };
         let mut l = self.links.lock().unwrap();
-        let n = match l.index.get(&url) {
+        let n = match l.index.get(&link) {
             Some(n) => *n,
             None => {
                 let n = l.all.len();
-                l.all.push(url.clone());
-                l.index.insert(url, n);
+                l.all.push((link.clone(), None));
+                l.index.insert(link, n);
                 n
             }
         };
@@ -157,27 +254,40 @@ impl Shared {
     }
 
     /// Viết lại mọi link trong danh sách phát để mpv quay lại trạm này.
+    /// Đoạn có BYTERANGE được tách thành địa chỉ riêng: vị trí ghi trong danh sách tính cả ảnh giả, còn trạm thì đã cắt ảnh.
     fn rewrite(&self, text: &str, base: &Url) -> String {
-        let via = |link: &str, ext: &str| match base.join(link) {
-            Ok(u) if matches!(u.scheme(), "http" | "https") => self.path(u.into(), ext),
+        let mut ends: HashMap<Url, u64> = HashMap::new();
+        let mut via = |link: &str, range: Option<(u64, Option<u64>)>, ext: &str| match base.join(link) {
+            Ok(u) if matches!(u.scheme(), "http" | "https") => {
+                let part = range.map(|(n, at)| (at.unwrap_or_else(|| ends.get(&u).copied().unwrap_or(0)), n));
+                if let Some((at, n)) = part {
+                    ends.insert(u.clone(), at.saturating_add(n));
+                }
+                self.path(u.into(), part, ext)
+            }
             _ => link.to_string(),
         };
-        let (mut out, mut list) = (String::with_capacity(text.len()), false);
+        let (mut out, mut list, mut range) = (String::with_capacity(text.len()), false, None);
         for l in text.lines() {
             let t = l.trim();
             if t.starts_with("#EXT-X-STREAM-INF") {
                 list = true;
             }
+            if let Some(v) = t.strip_prefix("#EXT-X-BYTERANGE:").and_then(byte_range) {
+                range = Some(v);
+                continue;
+            }
             if t.is_empty() || t.starts_with(['#', '\u{feff}']) {
-                match t.split_once("URI=\"").and_then(|(a, b)| b.split_once('"').map(|(u, c)| (a, u, c))) {
+                let (tag, own) = if t.contains("URI=\"") { take_range(t) } else { (t.to_string(), None) };
+                match tag.split_once("URI=\"").and_then(|(a, b)| b.split_once('"').map(|(u, c)| (a, u, c))) {
                     Some((a, u, c)) => {
                         let ext = if t.starts_with("#EXT-X-KEY") { "key" } else if t.starts_with("#EXT-X-MAP") { "mp4" } else { "m3u8" };
-                        out += &format!("{a}URI=\"{}\"{c}", via(u, ext));
+                        out += &format!("{a}URI=\"{}\"{c}", via(u, own, ext));
                     }
                     None => out += l,
                 }
             } else {
-                out += &via(t, if std::mem::take(&mut list) { "m3u8" } else { "ts" });
+                out += &via(t, range.take(), if std::mem::take(&mut list) { "m3u8" } else { "ts" });
             }
             out.push('\n');
         }
@@ -203,7 +313,7 @@ pub async fn start(stream: &Stream) -> std::io::Result<Relay> {
     let seed = std::collections::hash_map::RandomState::new();
     let part = |n: u8| std::hash::BuildHasher::hash_one(&seed, n);
     let shared = Arc::new(Shared { stream: stream.clone(), token: format!("{:016x}{:016x}", part(1), part(2)), links: Mutex::default() });
-    let url = format!("http://{}{}", server.local_addr()?, shared.path(stream.url.clone(), "m3u8"));
+    let url = format!("http://{}{}", server.local_addr()?, shared.path(stream.url.clone(), None, "m3u8"));
     let task = tokio::spawn(async move {
         loop {
             match server.accept().await {
@@ -237,43 +347,86 @@ async fn serve(mut c: TcpStream, s: &Shared) -> Option<()> {
     let req = String::from_utf8_lossy(&req).into_owned();
     let mut first = req.lines().next()?.split(' ');
     let (method, path) = (first.next()?, first.next()?);
-    let url = path
+    let found = path
         .strip_prefix(&format!("/{}/", s.token))
         .and_then(|p| p.split('.').next()?.parse::<usize>().ok())
-        .and_then(|n| s.links.lock().unwrap().all.get(n).cloned());
-    let Some(url) = url.filter(|_| method == "GET") else {
+        .and_then(|n| Some((n, s.links.lock().unwrap().all.get(n).cloned()?)));
+    let Some((n, (link, info))) = found.filter(|_| method == "GET") else {
         return reply(&mut c, "404 Not Found", "Content-Length: 0\r\n", b"").await;
     };
-    // `bytes=0-` là xin cả file; chỉ chuyển tiếp khi xin một khúc.
-    let range = req.lines().filter_map(|l| l.split_once(':')).find(|(k, _)| k.eq_ignore_ascii_case("range")).map(|(_, v)| v.trim()).filter(|v| *v != "bytes=0-");
-    let Some(mut res) = get(&url, &s.stream, range).await else {
+    let want = req.lines().filter_map(|l| l.split_once(':')).find(|(k, _)| k.eq_ignore_ascii_case("range")).and_then(|(_, v)| ask(v));
+
+    // Vị trí trong file gốc cần tải. Đã biết ảnh giả dài bao nhiêu thì xin đúng khúc, chưa biết thì phải đọc từ đầu.
+    let lead = link.part.map_or(0, |p| p.0);
+    let mut span = link.part.map(|(at, n)| (at, at.saturating_add(n - 1)));
+    let mut jump = None;
+    if let (Some(i), Some(w)) = (&info, want) {
+        let Some((from, to)) = w.within(i.len) else { return outside(&mut c, i.len).await };
+        if from > 0 {
+            span = Some((lead + i.skip + from, lead + i.skip + to));
+            jump = Some((from, to));
+        }
+    }
+    let range = span.map(|(a, b)| format!("bytes={a}-{b}"));
+    let Some(res) = get(&link.url, &s.stream, range.as_deref()).await else {
         return reply(&mut c, "502 Bad Gateway", "Content-Length: 0\r\n", b"").await;
     };
     if !res.status().is_success() {
         return reply(&mut c, &format!("{} Error", res.status().as_u16()), "Content-Length: 0\r\n", b"").await;
     }
-    let (base, total) = (res.url().clone(), res.content_length());
-    let b = head(&mut res).await?;
-    if is_hls(&b) {
-        let text = s.rewrite(&String::from_utf8_lossy(&rest(&mut res, b).await?), &base);
+    let start = span.map_or(0, |p| p.0);
+    let got = if res.status().as_u16() == 206 { Some(content_range(&res).unwrap_or(span.unwrap_or_default())) } else { None };
+    let (base, size, type_) = (res.url().clone(), res.content_length(), res.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream").to_string());
+    let mut body = Body { res, buf: Vec::new() };
+    // Máy chủ lờ Range đi thì trả cả file từ đầu: tự bỏ phần thừa.
+    let Some(extra) = start.checked_sub(got.map_or(0, |g| g.0)) else {
+        return reply(&mut c, "502 Bad Gateway", "Content-Length: 0\r\n", b"").await;
+    };
+    body.skip(extra).await?;
+
+    if let (Some((from, to)), Some(i)) = (jump, &info) {
+        let h = format!("Content-Type: {}\r\nContent-Length: {}\r\nContent-Range: bytes {from}-{to}/{}\r\n", i.kind, to - from + 1, i.len);
+        reply(&mut c, "206 Partial Content", &h, b"").await?;
+        return body.send(&mut c, Some(to - from + 1)).await;
+    }
+
+    body.buf = head(&mut body.res, body.buf).await?;
+    if link.part.is_none() && is_hls(&body.buf) {
+        let text = s.rewrite(&String::from_utf8_lossy(&rest(&mut body.res, body.buf).await?), &base);
         let h = format!("Content-Type: application/vnd.apple.mpegurl\r\nContent-Length: {}\r\n", text.len());
         return reply(&mut c, "200 OK", &h, text.as_bytes()).await;
     }
-    let skip = fake_image(&b).unwrap_or(0);
-    let kind = if skip > 0 { "video/mp2t" } else { res.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream") };
-    let mut h = format!("Content-Type: {kind}\r\n");
-    if let Some(n) = total {
-        h += &format!("Content-Length: {}\r\n", n - skip as u64);
+    let skip = fake_image(&body.buf).unwrap_or(0) as u64;
+    let kind = if skip > 0 { "video/mp2t".to_string() } else { type_ };
+    // Phần xem được dài bao nhiêu, nếu máy chủ có cho biết.
+    let left = got.map(|(a, b)| b.saturating_add(1).saturating_sub(a)).or(size).map(|n| n.saturating_sub(extra));
+    let len = match (left, link.part) {
+        (Some(n), Some((_, max))) => Some(n.min(max)),
+        (n, _) => n,
     }
-    if let Some(r) = res.headers().get("content-range").and_then(|v| v.to_str().ok()) {
-        h += &format!("Content-Range: {r}\r\n");
-    }
-    let status = if res.status().as_u16() == 206 { "206 Partial Content" } else { "200 OK" };
-    reply(&mut c, status, &h, &b[skip..]).await?;
-    while let Some(b) = res.chunk().await.ok()? {
-        c.write_all(&b).await.ok()?;
-    }
-    Some(())
+    .map(|n| n.saturating_sub(skip));
+    let Some(len) = len else {
+        // Không biết độ dài thì không trả lời được một khúc: gửi tất cả, RFC 9110 cho phép.
+        body.skip(skip).await?;
+        reply(&mut c, "200 OK", &format!("Content-Type: {kind}\r\n"), b"").await?;
+        return body.send(&mut c, link.part.map(|p| p.1.saturating_sub(skip))).await;
+    };
+    s.links.lock().unwrap().all[n].1 = Some(Info { skip, len, kind: kind.clone() });
+    let (status, from, to, h) = match want {
+        None => ("200 OK", 0, len, format!("Accept-Ranges: bytes\r\nContent-Length: {len}\r\n")),
+        Some(w) => {
+            let Some((a, b)) = w.within(len) else { return outside(&mut c, len).await };
+            ("206 Partial Content", a, b + 1, format!("Content-Length: {}\r\nContent-Range: bytes {a}-{b}/{len}\r\n", b + 1 - a))
+        }
+    };
+    body.skip(skip + from).await?;
+    reply(&mut c, status, &format!("Content-Type: {kind}\r\n{h}"), b"").await?;
+    body.send(&mut c, Some(to - from)).await
+}
+
+/// Xin khúc nằm ngoài nội dung.
+async fn outside(c: &mut TcpStream, len: u64) -> Option<()> {
+    reply(c, "416 Range Not Satisfiable", &format!("Content-Length: 0\r\nContent-Range: bytes */{len}\r\n"), b"").await
 }
 
 #[cfg(test)]
@@ -291,13 +444,33 @@ mod tests {
         (0..188 * n).map(|i| if i % 188 == 0 { 0x47 } else { (i % 251) as u8 & 0x3f }).collect()
     }
 
+    /// Ghép nội dung mẫu của bộ ca chung, cách viết ghi trong cases.json.
+    fn bytes(parts: &serde_json::Value) -> Vec<u8> {
+        let one = |p: &serde_json::Value| {
+            let p = p.as_str().unwrap();
+            match p.split_once(':') {
+                Some(("hex", h)) => (0..h.len()).step_by(2).map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap()).collect(),
+                Some(("zero", n)) => vec![0; n.parse().unwrap()],
+                Some(("ts", n)) => ts(n.parse().unwrap()),
+                _ => p.as_bytes().to_vec(),
+            }
+        };
+        parts.as_array().unwrap().iter().flat_map(one).collect()
+    }
+
     #[test]
-    fn finds_video_after_image() {
-        assert_eq!(fake_image(&[bmp(), ts(5)].concat()), Some(58));
-        assert_eq!(fake_image(&[b"\x89PNG".to_vec(), vec![0; 9000], ts(5)].concat()), Some(9004));
-        assert_eq!(fake_image(&ts(5)), None);
-        assert_eq!(fake_image(&bmp()), None);
-        assert_eq!(fake_image(b""), None);
+    fn shared_bytes() {
+        use crate::sniff::tests::cases;
+        for c in cases("isHls") {
+            assert_eq!(is_hls(&bytes(&c[0])), c[1], "{c}");
+        }
+        for c in cases("fakeImage") {
+            assert_eq!(fake_image(&bytes(&c[0])).map(|n| n as u64), c[1].as_u64(), "{c}");
+        }
+        for c in cases("site") {
+            let s = Stream { url: c[0].as_str().unwrap().into(), referer: c[1].as_str().unwrap().into(), ..Default::default() };
+            assert_eq!(site(&s), c[2].as_str().unwrap(), "{c}");
+        }
     }
 
     #[tokio::test]
@@ -342,14 +515,13 @@ mod tests {
         assert!(reqwest::get(root).await.is_err());
     }
 
-    /// Mở trạm cho một link để thử bằng mpv thật: RELAY_URL=... cargo test -- --ignored --nocapture relay_for_mpv
+    /// Mở trạm cho một link để thử từ bên ngoài: tests/shared/relay.sh, hoặc bằng mpv thật.
     #[tokio::test]
     #[ignore]
-    async fn relay_for_mpv() {
-        let s = Stream { url: std::env::var("RELAY_URL").unwrap(), ..Default::default() };
-        assert_eq!(inspect(&s).await, Kind::Fake);
-        let r = start(&s).await.unwrap();
+    async fn relay_for_test() {
+        let var = |k: &str| std::env::var(k).unwrap_or_default();
+        let r = start(&Stream { url: var("RELAY_URL"), referer: var("RELAY_REFERER"), ..Default::default() }).await.unwrap();
         println!("RELAY {}", r.url);
-        tokio::time::sleep(Duration::from_secs(40)).await;
+        std::future::pending::<()>().await;
     }
 }

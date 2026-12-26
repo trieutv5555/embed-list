@@ -202,34 +202,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn m3u_roundtrip() {
-        let src = "\u{feff}#EXTM3U\r\n#EXTINF:-1 tvg-id=\"a\" group-title=\"Phim, bộ\",Tập 1, phần 2\r\n#EXTVLCOPT:http-referrer=https://goc.com/\r\n#EXTVLCOPT:http-user-agent=Mozilla/5.0 (X; Y)\r\nhttps://a.com/embed/1?x=1&y=2\r\n#EXTINF:-1,Kênh 2\nhttps://b.com/live.m3u8\n";
-        let v = parse(src);
-        assert_eq!(v.len(), 2);
-        assert_eq!(v[0].name, "Tập 1, phần 2");
-        assert_eq!(v[0].group, "Phim, bộ");
-        assert_eq!(v[0].referer, "https://goc.com/");
-        assert_eq!(v[0].user_agent, "Mozilla/5.0 (X; Y)");
-        assert_eq!(v[1].user_agent, "");
-        assert_eq!(v[1].name, "Kênh 2");
-        assert_eq!(v[1].referer, "");
-        assert_eq!(parse(&to_m3u(&v)), v);
-    }
-
-    #[test]
-    fn iframes_and_plain_lines() {
-        let v = parse(
-            "Phim A | https://x.com/e/1\nhttps://x.com/e/2 | Phim B\nhttps://x.com/e/3|Phim-C\nPhim D\n<iframe width=\"1\"\n data-src=\"no\" src=\"//y.com/v?a=1&amp;b=2\" allowfullscreen></iframe>\n<iframe src='https://z.com/q'></iframe><iframe src=https://z.com/w></iframe>\nhttps://k.com/s.m3u8|Referer=https%3A%2F%2Fr.com%2F&User-Agent=x\nchỉ là chữ",
-        );
-        let n: Vec<_> = v.iter().map(|e| (e.name.as_str(), e.url.as_str())).collect();
-        assert_eq!(n[0], ("Phim A", "https://x.com/e/1"));
-        assert_eq!(n[1], ("Phim B", "https://x.com/e/2"));
-        assert_eq!(n[2], ("Phim-C", "https://x.com/e/3"));
-        assert_eq!(n[3], ("Phim D", "https://y.com/v?a=1&b=2"));
-        assert_eq!(n[4], ("z.com · q", "https://z.com/q"));
-        assert_eq!(n[5], ("z.com · w", "https://z.com/w"));
-        assert_eq!(v[6].referer, "https://r.com/");
-        assert_eq!(v[6].user_agent, "x");
-        assert_eq!(v.len(), 7);
+    fn shared_playlist() {
+        for c in crate::sniff::tests::cases("playlist") {
+            let want: Vec<Entry> = serde_json::from_value(c["out"].clone()).unwrap();
+            assert_eq!(parse(c["text"].as_str().unwrap()), want);
+            assert_eq!(parse(&to_m3u(&want)), want, "xuất rồi nhập lại");
+        }
     }
 }

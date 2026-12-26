@@ -58,6 +58,7 @@ public class CoreTest {
         String root = r.url.substring(0, r.url.indexOf('/', 8)), m = get(r.url), sub = m.trim().substring(m.trim().lastIndexOf('\n') + 1);
         eq(sub.endsWith(".m3u8"), true);
         String[] l = get(root + sub).split("\n");
+        eq(Arrays.toString(Relay.within("bytes=5-", 10)), "[5, 9]"); eq(Relay.within("bytes=9-5", 10), null); eq(Relay.within("bytes=10-", 10).length, 0);
         eq(l[1].contains("URI=\"/") && l[1].endsWith(".key\""), true); eq(l[3].endsWith(".ts"), true);
         for (int i : new int[] { 3, 5 }) {
             HttpURLConnection c = Http.open(root + l[i], new HashMap<>(), null);

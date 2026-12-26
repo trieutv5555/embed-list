@@ -10,8 +10,24 @@ final class Relay: @unchecked Sendable {
     private let cookies: [HTTPCookie]
     private let token = UUID().uuidString
     private let lock = NSLock()
-    private var links: [URL] = []
-    private var index: [URL: Int] = [:]
+    private var links: [Link] = []
+    private var index: [Link: Int] = [:]
+    private var infos: [Int: Info] = [:]
+
+    /// Một link gốc. `part` là khúc trong file gốc, khi nhiều đoạn phim nằm chung một file.
+    private struct Link: Hashable {
+        let url: URL
+        let part: Part?
+    }
+
+    private struct Part: Hashable {
+        let at: Int, size: Int
+    }
+
+    /// Điều đã biết về một đoạn sau lần tải đầu: ảnh giả dài bao nhiêu, phần còn lại dài bao nhiêu.
+    private struct Info {
+        let skip: Int, len: Int, type: String
+    }
 
     // MARK: Nhận dạng
 
@@ -29,7 +45,9 @@ final class Relay: @unchecked Sendable {
     }
 
     static func isHLS(_ b: [UInt8]) -> Bool {
-        String(decoding: b.prefix(64), as: UTF8.self).contains("#EXTM3U")
+        var s = Substring(String(decoding: b.prefix(64), as: UTF8.self))
+        while s.unicodeScalars.first == "\u{FEFF}" { s.unicodeScalars.removeFirst() }
+        return s.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U")
     }
 
     private static func request(_ url: URL, _ headers: [String: String], _ cookies: [HTTPCookie]) -> URLRequest {
@@ -54,7 +72,9 @@ final class Relay: @unchecked Sendable {
     /// Trang dẫn tới + hai phần cuối tên miền: kho phim hay đổi tên máy con nhưng cách giấu thì như nhau.
     static func site(_ url: URL, _ headers: [String: String]) -> String {
         let from = headers["Referer"].flatMap { URL(string: $0)?.host } ?? ""
-        return from + " " + (url.host ?? "").split(separator: ".").suffix(2).joined(separator: ".")
+        let host = url.host ?? ""
+        if host.allSatisfy({ $0.isNumber || $0 == "." }) { return from + " " + host }
+        return from + " " + host.split(separator: ".").suffix(2).joined(separator: ".")
     }
 
     /// Xem luồng là gì trong một lượt: danh sách phát rồi vài KB của đoạn đầu tiên.
@@ -130,26 +150,33 @@ final class Relay: @unchecked Sendable {
             }
             listener.start(queue: queue)
         }
-        guard let u = URL(string: "http://127.0.0.1:\(port)\(path(url, "m3u8"))") else { throw AppError("Không mở được trạm phát") }
+        guard let u = URL(string: "http://127.0.0.1:\(port)\(path(url, nil, "m3u8"))") else { throw AppError("Không mở được trạm phát") }
         return u
     }
 
     func stop() { listener.cancel() }
 
-    private func path(_ url: URL, _ ext: String) -> String {
+    private func path(_ url: URL, _ part: Part?, _ ext: String) -> String {
+        let link = Link(url: url, part: part)
         lock.lock()
         defer { lock.unlock() }
-        let n = index[url] ?? links.count
-        if n == links.count { links.append(url); index[url] = n }
+        let n = index[link] ?? links.count
+        if n == links.count { links.append(link); index[link] = n }
         return "/\(token)/\(n).\(ext)"
     }
 
-    private func link(_ path: String) -> URL? {
+    private func link(_ path: String) -> (Int, Link, Info?)? {
         let p = path.split(separator: "/")
         guard p.count == 2, p[0] == token, let n = p[1].split(separator: ".").first.flatMap({ Int($0) }) else { return nil }
         lock.lock()
         defer { lock.unlock() }
-        return links.indices.contains(n) ? links[n] : nil
+        return links.indices.contains(n) ? (n, links[n], infos[n]) : nil
+    }
+
+    private func learn(_ n: Int, _ info: Info) {
+        lock.lock()
+        defer { lock.unlock() }
+        infos[n] = info
     }
 
     private func receive(_ c: NWConnection, _ got: Data) {
@@ -172,47 +199,137 @@ final class Relay: @unchecked Sendable {
         c.send(content: Data(h.utf8) + body, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() })
     }
 
+    /// Chỉ nhận chữ số, khác `Int("+5")`.
+    private static func number(_ s: some StringProtocol) -> Int? {
+        !s.isEmpty && s.utf8.allSatisfy { $0 >= 48 && $0 <= 57 } ? Int(s) : nil
+    }
+
+    enum Ask: Equatable { case all, outside, part(Int, Int) }
+
+    /// Range mà trình phát xin, tính trong nội dung dài `len`.
+    /// Kiểu lạ (nhiều khúc, ngược đầu đuôi) thì coi như không có, đúng theo RFC 9110.
+    static func within(_ range: String?, _ len: Int) -> Ask {
+        guard let range, range.hasPrefix("bytes=") else { return .all }
+        let p = range.dropFirst(6).split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+        guard p.count == 2 else { return .all }
+        let a = number(p[0]), b = number(p[1])
+        if p[0].isEmpty {
+            guard let b else { return .all }
+            return b == 0 || len == 0 ? .outside : .part(max(0, len - b), len - 1)
+        }
+        guard let a, b != nil || p[1].isEmpty, b.map({ $0 >= a }) ?? true else { return .all }
+        return a >= len ? .outside : .part(a, min(b ?? len - 1, len - 1))
+    }
+
+    /// Đọc `dài@vị trí` của EXT-X-BYTERANGE. Không ghi vị trí thì nối tiếp khúc trước của cùng file.
+    private static func byteRange(_ v: some StringProtocol) -> (size: Int, at: Int?)? {
+        let p = v.trimmingCharacters(in: .whitespaces).split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let first = p.first, let n = number(first), n > 0 else { return nil }
+        guard p.count > 1 else { return (n, nil) }
+        guard let at = number(p[1]), at <= Int.max - n else { return nil }
+        return (n, at)
+    }
+
+    /// Vị trí đầu trong `Content-Range: bytes 5-9/100`.
+    private static func contentStart(_ res: HTTPURLResponse) -> Int? {
+        guard let v = res.value(forHTTPHeaderField: "Content-Range"), v.hasPrefix("bytes ") else { return nil }
+        return v.dropFirst(6).split(separator: "-").first.flatMap { number($0) }
+    }
+
     private func serve(_ c: NWConnection, _ request: String) async {
         let lines = request.components(separatedBy: "\r\n")
         let first = lines[0].split(separator: " ")
-        guard first.count > 1, first[0] == "GET", let url = link(String(first[1])) else { return reply(c, "404 Not Found", [], Data()) }
-        guard let (data, res) = try? await URLSession.shared.data(for: Self.request(url, headers, cookies)), let http = res as? HTTPURLResponse
+        guard first.count > 1, first[0] == "GET", let (n, link, info) = link(String(first[1])) else { return reply(c, "404 Not Found", [], Data()) }
+        let want = lines.dropFirst().first { $0.lowercased().hasPrefix("range:") }.map { $0.dropFirst(6).trimmingCharacters(in: .whitespaces) }
+
+        // Vị trí trong file gốc cần tải. Đã biết ảnh giả dài bao nhiêu thì xin đúng khúc, chưa biết thì phải đọc từ đầu.
+        let lead = link.part?.at ?? 0
+        var span = link.part.map { ($0.at, $0.at + $0.size - 1) }
+        var jump: (Int, Int)?
+        if let info {
+            switch Self.within(want, info.len) {
+            case .outside: return outside(c, info.len)
+            case .part(let from, let to) where from > 0:
+                jump = (from, to)
+                span = (lead + info.skip + from, lead + info.skip + to)
+            default: break
+            }
+        }
+        var ask = Self.request(link.url, headers, cookies)
+        if let span { ask.setValue("bytes=\(span.0)-\(span.1)", forHTTPHeaderField: "Range") }
+        guard let (data, res) = try? await URLSession.shared.data(for: ask), let http = res as? HTTPURLResponse
         else { return reply(c, "502 Bad Gateway", [], Data()) }
         guard (200..<300).contains(http.statusCode) else { return reply(c, "\(http.statusCode) Error", [], Data()) }
-        if Self.isHLS([UInt8](data.prefix(64))) {
-            let text = rewrite(String(decoding: data, as: UTF8.self), http.url ?? url)
+        // Máy chủ lờ Range đi thì trả cả file từ đầu: tự bỏ phần thừa.
+        let start = span?.0 ?? 0
+        let extra = start - (http.statusCode == 206 ? Self.contentStart(http) ?? start : 0)
+        guard extra >= 0, extra <= data.count else { return reply(c, "502 Bad Gateway", [], Data()) }
+        var body = data.dropFirst(extra)
+
+        if let jump, let info {
+            body = body.prefix(jump.1 - jump.0 + 1)
+            guard body.count == jump.1 - jump.0 + 1 else { return reply(c, "502 Bad Gateway", [], Data()) }
+            return reply(c, "206 Partial Content", ["Content-Type: " + info.type, "Content-Range: bytes \(jump.0)-\(jump.1)/\(info.len)"], Data(body))
+        }
+        if link.part == nil, Self.isHLS([UInt8](body.prefix(64))) {
+            let text = rewrite(String(decoding: body, as: UTF8.self), http.url ?? link.url)
             return reply(c, "200 OK", ["Content-Type: application/vnd.apple.mpegurl"], Data(text.utf8))
         }
-        let skip = Self.fakeImage([UInt8](data.prefix((256 << 10) + 377))) ?? 0
-        let body = Data(data.dropFirst(skip))
-        let type = "Content-Type: " + (skip > 0 ? "video/mp2t" : http.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream")
-        // Danh sách có #EXT-X-BYTERANGE thì trình phát xin từng khúc.
-        if let r = lines.first(where: { $0.lowercased().hasPrefix("range: bytes=") })?.dropFirst(13).split(separator: "-", omittingEmptySubsequences: false),
-           r.count == 2, let from = Int(r[0]), from < body.count {
-            let to = min(Int(r[1]) ?? body.count - 1, body.count - 1)
-            guard from <= to else { return reply(c, "416 Range Not Satisfiable", [], Data()) }
-            return reply(c, "206 Partial Content", [type, "Content-Range: bytes \(from)-\(to)/\(body.count)"], body.subdata(in: from..<to + 1))
+        if let part = link.part { body = body.prefix(part.size) }
+        let skip = Self.fakeImage([UInt8](body.prefix((256 << 10) + 377))) ?? 0
+        body = body.dropFirst(skip)
+        let type = skip > 0 ? "video/mp2t" : http.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
+        learn(n, Info(skip: skip, len: body.count, type: type))
+        switch Self.within(want, body.count) {
+        case .outside: outside(c, body.count)
+        case .all: reply(c, "200 OK", ["Content-Type: " + type, "Accept-Ranges: bytes"], Data(body))
+        case .part(let from, let to):
+            reply(c, "206 Partial Content", ["Content-Type: " + type, "Content-Range: bytes \(from)-\(to)/\(body.count)"], Data(body.dropFirst(from).prefix(to - from + 1)))
         }
-        reply(c, "200 OK", [type], body)
+    }
+
+    /// Xin khúc nằm ngoài nội dung.
+    private func outside(_ c: NWConnection, _ len: Int) {
+        reply(c, "416 Range Not Satisfiable", ["Content-Range: bytes */\(len)"], Data())
     }
 
     /// Viết lại mọi link trong danh sách phát để trình phát quay lại trạm này.
+    /// Đoạn có BYTERANGE được tách thành địa chỉ riêng: vị trí ghi trong danh sách tính cả ảnh giả, còn trạm thì đã cắt ảnh.
     private func rewrite(_ text: String, _ base: URL) -> String {
-        func via(_ s: String, _ ext: String) -> String {
+        var ends: [URL: Int] = [:]
+        func via(_ s: String, _ range: (size: Int, at: Int?)?, _ ext: String) -> String {
             guard let u = URL(string: s, relativeTo: base)?.absoluteURL, u.scheme == "http" || u.scheme == "https" else { return s }
-            return path(u, ext)
+            let part = range.map { Part(at: $0.at ?? ends[u] ?? 0, size: $0.size) }
+            if let part { ends[u] = part.at + part.size }
+            return path(u, part, ext)
         }
         var list = false
-        return text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n").map { line in
-            let t = line.trimmingCharacters(in: .whitespaces)
+        var range: (size: Int, at: Int?)?
+        var out: [String] = []
+        for line in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") {
+            var t = line.trimmingCharacters(in: .whitespaces)
             if t.hasPrefix("#EXT-X-STREAM-INF") { list = true }
-            if t.isEmpty || t.hasPrefix("#") || t.contains("#EXTM3U") {
-                guard let a = t.range(of: "URI=\""), let b = t.range(of: "\"", range: a.upperBound..<t.endIndex) else { return line }
-                let ext = t.hasPrefix("#EXT-X-KEY") ? "key" : t.hasPrefix("#EXT-X-MAP") ? "mp4" : "m3u8"
-                return String(t[..<a.upperBound]) + via(String(t[a.upperBound..<b.lowerBound]), ext) + String(t[b.lowerBound...])
+            if t.hasPrefix("#EXT-X-BYTERANGE:"), let v = Self.byteRange(t.dropFirst(17)) {
+                range = v
+                continue
             }
-            defer { list = false }
-            return via(t, list ? "m3u8" : "ts")
-        }.joined(separator: "\n")
+            if t.isEmpty || t.hasPrefix("#") || t.contains("#EXTM3U") {
+                guard t.contains("URI=\"") else { out.append(line); continue }
+                var own: (size: Int, at: Int?)?
+                if let a = t.range(of: ",BYTERANGE=\""), let b = t.range(of: "\"", range: a.upperBound..<t.endIndex),
+                   let v = Self.byteRange(t[a.upperBound..<b.lowerBound]) {
+                    own = v
+                    t.removeSubrange(a.lowerBound..<b.upperBound)
+                }
+                guard let a = t.range(of: "URI=\""), let b = t.range(of: "\"", range: a.upperBound..<t.endIndex) else { out.append(line); continue }
+                let ext = t.hasPrefix("#EXT-X-KEY") ? "key" : t.hasPrefix("#EXT-X-MAP") ? "mp4" : "m3u8"
+                out.append(String(t[..<a.upperBound]) + via(String(t[a.upperBound..<b.lowerBound]), own, ext) + String(t[b.lowerBound...]))
+            } else {
+                out.append(via(t, range, list ? "m3u8" : "ts"))
+                range = nil
+                list = false
+            }
+        }
+        return out.joined(separator: "\n")
     }
 }
